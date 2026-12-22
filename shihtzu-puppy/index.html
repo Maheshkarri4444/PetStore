@@ -214,6 +214,9 @@ const POSE = /* glsl */`
     }
   }`;
 const poseUniforms = () => ({ uMorph: { value: 0 }, uCurl: { value: 0 }, uArm: { value: new THREE.Vector4(0, 0, 0, 0) }, uReach: { value: V(0, 1, 0) }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
+// the open mouth, as an egg-shaped hollow in the face: whatever fur grows inside it is left out
+const HOLE = /* glsl */`uniform vec4 uHole; uniform vec3 uHoleR; bool hollow(vec3 p){ vec3 d = (p - uHole.xyz)/uHoleR; return uHole.w > .02 && dot(d, d) < 1.; }`;
+const noHole = () => ({ uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleR: { value: V(1, 1, 1) } }), hole = noHole();
 const PX = { value: .001 };                                    // size of one screen pixel at distance 1
 const furred = [];
 
@@ -221,7 +224,7 @@ function furMaterial(density) {
   return new THREE.ShaderMaterial({
     alphaToCoverage: true,
     uniforms: { ...shared, ...coat,
-      uDen: { value: density }, ...poseUniforms(), uSwing: { value: V(0, 0, 0) }, uWag: { value: new THREE.Vector2() },
+      uDen: { value: density }, ...poseUniforms(), ...noHole(), uSwing: { value: V(0, 0, 0) }, uWag: { value: new THREE.Vector2() },
       uOcc: { value: Array.from({ length: 9 }, () => new THREE.Vector4()) } },
     vertexShader: /* glsl */`
       attribute float aShell, aLen, aAlong, aLen2; uniform vec2 uWag; attribute vec3 aComb, aMask, position2, normal2, aComb2;
@@ -253,8 +256,9 @@ function furMaterial(density) {
       precision highp sampler3D;
       uniform sampler3D uTex, uLock; uniform mat4 modelMatrix; uniform float uDen; uniform vec3 uL;
       uniform vec3 uWhite,uWhiteRoot,uBrown,uBrownRoot,uBlack,uBlackRoot,uPink;
-      varying float vH; varying vec3 vP, vN, vV, vMask; varying vec2 vO;
+      varying float vH; varying vec3 vP, vN, vV, vMask; varying vec2 vO; ${HOLE}
       void main(){
+        if(hollow(vP)) discard;
         // hairs gather toward the middle of their lock as they rise
         vec4 L = texture(uLock, vP*.72);
         vec3 toC = (L.xyz*2.-1.)*(1./(8.*.72));
@@ -661,17 +665,18 @@ head.add(sculpt({
 /* ---- moustache and beard: combed locks of hair that part at the nose and wrap a round muzzle ---- */
 const lockMat = new THREE.ShaderMaterial({
   alphaToCoverage: true, side: THREE.DoubleSide,
-  uniforms: { uL: shared.uL, uSwing: { value: V() }, uPx: PX, uWhite: coat.uWhite, uWhiteRoot: coat.uWhiteRoot, uBrown: coat.uBrown, uTong: { value: new THREE.Vector4(0, 0, 0, 0) }, uShow: { value: 1 } },
-  vertexShader: `attribute vec4 aLock; attribute vec3 aTan; uniform vec3 uSwing; uniform float uPx, uShow; varying vec4 vK; varying vec3 vN, vT, vV; varying float vZ, vA;
-    void main(){ vZ = position.z; vK = aLock; float t = aLock.y;
+  uniforms: { uL: shared.uL, uSwing: { value: V() }, uPx: PX, uWhite: coat.uWhite, uWhiteRoot: coat.uWhiteRoot, uBrown: coat.uBrown, uTong: { value: new THREE.Vector4(0, 0, 0, 0) }, uShow: { value: 1 }, ...noHole() },
+  vertexShader: `attribute vec4 aLock; attribute vec3 aTan; uniform vec3 uSwing; uniform float uPx, uShow; varying vec4 vK; varying vec3 vN, vT, vV; varying float vZ, vA; varying vec3 vQ;
+    void main(){ vZ = position.z; vQ = position; vK = aLock; float t = aLock.y;
       vN = normalize(mat3(modelMatrix)*normal); vT = normalize(mat3(modelMatrix)*aTan);
       vec4 w = modelMatrix*vec4(position + uSwing*t*t*.05, 1.); vV = cameraPosition - w.xyz;
       float wide = .00155*mix(.75,1.2,fract(aLock.z*7.3))*(1.-pow(t,2.6)*.9);
       float px = uPx*length(vV)*.55; vA = pow(min(1., wide/px), mix(1., .38, smoothstep(6.6, 8.6, length(vV))))*smoothstep(-.02,.16,t)*uShow; wide = max(wide, px);
       w.xyz += normalize(cross(vT, vV))*aLock.x*wide;
       gl_Position = projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `uniform vec3 uL, uWhite, uWhiteRoot, uBrown; varying vec4 vK; varying vec3 vN, vT, vV; varying float vZ, vA; uniform vec4 uTong; ${HAIR}
+  fragmentShader: `uniform vec3 uL, uWhite, uWhiteRoot, uBrown; varying vec4 vK; varying vec3 vN, vT, vV; varying float vZ, vA; uniform vec4 uTong; varying vec3 vQ; ${HAIR} ${HOLE}
     void main(){
+      if(hollow(vQ)) discard;
       float t = vK.y, seed = fract(vK.z*13.7);
       vec3 al = mix(uWhiteRoot, uWhite, smoothstep(-.15,.55,t));
       al = mix(al, uBrown, vK.w*.8*smoothstep(-.1,.6,t));
@@ -757,7 +762,7 @@ function comb(roots, sdf, flow, stop) {
       roots.push({ p, len: rr(.035, .075) + x*.5, w: rr(.0045, .0085), lift: rr(.001, .006), flick: rr(0, .006) });
     }
   }
-  head.add(comb(roots, muzzle, grow, offLimits));
+  const m = comb(roots, muzzle, grow, offLimits); m.material = new THREE.ShaderMaterial({ alphaToCoverage: true, side: THREE.DoubleSide, vertexShader: lockMat.vertexShader, fragmentShader: lockMat.fragmentShader, uniforms: { ...lockMat.uniforms, ...hole } }); head.add(m);
 }
 
 /* ---- ears ---- */
@@ -1030,6 +1035,7 @@ for (const g of [jaw, beard]) g.traverse(c => c.isMesh && bendForward(c));
 
 const TIP = forward(rimAt(0)); TIP.y -= .05;                       // where the tongue hangs, for its shadow
 /* ---- soft lower lip: joined to the upper one at the corners, it is reshaped every frame so the two meet along one line ---- */
+const BITE = V();                                                  // where a ball sits between the jaws
 const lips = (() => {
   const N = 72, RAD = 8, ROWS = 8, FULL = N + 1;
   const upper = new THREE.CatmullRomCurve3(lipLine.map(q => forward(outward(q, .01))));
@@ -1048,14 +1054,23 @@ const lips = (() => {
   const inside = new THREE.Mesh(inG, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   rim.frustumCulled = inside.frustumCulled = false; head.add(rim, inside);
   const T = V(), A = V(), B = V(), Q = V(), M = new THREE.Matrix4();
-  return open => {
+  // milk teeth: little rounded cutters in front, a pointed fang either side, one more behind it
+  const tooth = sharp => new THREE.LatheGeometry(Array.from({ length: 13 }, (_, n) => { const t = n/12; return new THREE.Vector2(n === 12 ? 0 : (sharp ? (1 - t)**.72 : (1 - t**3.2)**.5)*(1 + .12*Math.sin(t*3.1)), -t); }), 16);
+  const blunt = tooth(false), fang = tooth(true), enamel = new THREE.MeshPhysicalMaterial({ color: '#fffaf0', roughness: .28, clearcoat: .6, clearcoatRoughness: .2, side: THREE.DoubleSide });
+  const gum = new THREE.MeshPhysicalMaterial({ color: '#b4545e', roughness: .4, clearcoat: .6, clearcoatRoughness: .3 });
+  const bites = [];
+  for (const low of [0, 1]) for (const s of [-1, 1]) for (const [u, w, h, sharp] of low ? [[.038, .0070, .012], [.110, .0072, .013], [.195, .0095, .028, 1]] : [[.045, .0085, .014], [.130, .0085, .015], [.230, .0115, .035, 1], [.33, .0085, .014]]) {
+    const m = new THREE.Mesh(sharp ? fang : blunt, enamel), g = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), gum); g.scale.set(1.25, .24, 1.25); m.add(g);
+    m.visible = false; head.add(m); bites.push({ m, low, s, i: Math.round((.5 + s*u)*N), w, h });
+  }
+  return (open, chomp = 0, held = 0) => {
     rim.visible = inside.visible = open > .004; if (!rim.visible) return;
     jaw.updateMatrix(); mouth.updateMatrix(); M.multiplyMatrices(jaw.matrix, mouth.matrix);
     const meet = 1 - ss(0, .75, open);
     for (let i = 0; i <= N; i++) {
       const e = Math.min(i, N - i)/N;
       P[i].copy(L[i]).applyMatrix4(M).lerp(U[i], Math.max(meet, 1 - ss(0, .16, e)));
-      P[i].y -= .010*ss(.6, 1, open)*ss(.085, .05, Math.abs(P[i].x));
+      P[i].y -= .010*ss(.6, 1, open)*ss(.085, .05, Math.abs(P[i].x)); P[i].x *= 1 + .16*chomp*ss(0, .3, e);
       if (P[i].y > U[i].y) P[i].copy(U[i]);                        // never past the upper lip
     }
     const rp = rimG.attributes.position, rn = rimG.attributes.normal, ip = inG.attributes.position;
@@ -1066,10 +1081,21 @@ const lips = (() => {
         const a = k/RAD*Math.PI*2; Q.set(0,0,0).addScaledVector(A, Math.cos(a)).addScaledVector(B, Math.sin(a));
         rn.setXYZ(i*RAD + k, Q.x, Q.y, Q.z); rp.setXYZ(i*RAD + k, P[i].x + Q.x*rad, P[i].y + Q.y*rad, P[i].z + Q.z*rad);
       }
-      const deep = Math.min(lerp(.02, .07, ss(.2, .36, Math.min(i, N - i)/N)*ss(.75, .95, open)), U[i].distanceTo(P[i])*.8);   // shallow at the corners
-      for (let k = 0; k <= ROWS; k++) { const v = k/ROWS; Q.lerpVectors(U[i], P[i], v); ip.setXYZ(i*(ROWS+1) + k, Q.x, Q.y, Q.z - deep*Math.sin(v*Math.PI)**1.3); }
+      const e = Math.min(i, N - i)/N, deep = Math.min(lerp(.02, .07, ss(.2, .36, Math.min(i, N - i)/N)*ss(.75, .95, open)), U[i].distanceTo(P[i])*.8);   // shallow at the corners
+      for (let k = 0; k <= ROWS; k++) { const v = k/ROWS; Q.lerpVectors(U[i], P[i], v); ip.setXYZ(i*(ROWS+1) + k, Q.x, Q.y, Q.z - (deep + .10*chomp*ss(.02, .3, e))*Math.sin(v*Math.PI)**lerp(1.3, .6, chomp)); }
     }
     rp.needsUpdate = rn.needsUpdate = ip.needsUpdate = true;
+    const a = U[N/2], b = P[N/2], show = ss(.15, .5, chomp);
+    BITE.set(0, (a.y + b.y)/2, a.z - .048);
+    for (const { m, low, s, i, w, h } of bites) {
+      m.visible = show > 0; if (!show) continue; const q = low ? P[i] : U[i];
+      m.position.set(q.x*(low ? .93 : .95), q.y + (low ? .001 : .004), q.z - (low ? .006 : .004)); m.scale.set(w, h*show, w*.85);
+      m.rotation.set(low ? Math.PI - .30*chomp : .10, 0, (low ? -1 : 1)*s*.10);
+      if (!held) continue;                                      // round a ball: every tooth lies against it, base outside, tip on the felt
+      Q.copy(m.position).sub(BITE); const flat = Math.sqrt(Math.max(1e-4, (held + .002)**2 - Q.x*Q.x - Q.y*Q.y)); if (Math.hypot(Q.x, Q.y) < held && Q.z < flat) m.position.z = BITE.z + flat;
+      for (let k = 0; k < 14; k++) { T.set(0, -h, 0).applyEuler(m.rotation).add(m.position); if (T.distanceTo(BITE) >= held + .001) break; m.rotation.x += low ? .1 : -.1; }
+    }
+    hole.uHole.value.set(0, (a.y + b.y)/2, a.z - .06, ss(.1, .3, chomp)); hole.uHoleR.value.set(.108, Math.max(.01, (a.y - b.y)/2*1.02), .22);
   };
 })();
 
@@ -1243,7 +1269,7 @@ function growHair(m, perArea, fall = .22) {
   if (P2) { A('iRoot2', root2); for (const [k, d] of [['iNor2', nor2], ['iComb2', cmb2]]) h.setAttribute(k, new THREE.InstancedBufferAttribute(d, 3)); }
   const mesh = new THREE.Mesh(h, new THREE.ShaderMaterial({ alphaToCoverage: true, side: THREE.DoubleSide, uniforms: { ...m.material.uniforms, uFall: { value: fall }, uPx: PX, uLid: eyeU.uLid, uGlad: eyeU.uGlad, uEye: { value: m.userData.lid || 0 } },
     vertexShader: `uniform float uFall, uPx, uLid, uGlad, uEye; attribute vec4 iRoot, iNor, iComb, iMask, iBig, iSmall, iRoot2; attribute vec3 iNor2, iComb2; uniform vec2 uWag; uniform vec3 uSwing; uniform float uTime;
-      varying float vT, vA; varying vec3 vN, vTan, vV; varying vec4 vM; varying vec2 vO; varying vec3 vS; ${OCC} ${POSE}
+      varying float vT, vA; varying vec3 vN, vTan, vV; varying vec4 vM; varying vec2 vO; varying vec3 vS; ${OCC} ${POSE} ${HOLE}
       vec4 R0; vec3 N0, C0, NB;
       vec3 J, K, cb; float len;
       vec3 hairAt(float h){
@@ -1281,7 +1307,7 @@ function growHair(m, perArea, fall = .22) {
         // from far off a hair is thinner than a pixel: rather than fade them all into a see-through net, show fewer of them, each one solid
         float few = .75*smoothstep(1.12, .90, .00125/px); vA = clamp((vA - fract(s*43.7 + s2*91.3)*few)/(1. - few), 0., 1.); wide = max(wide, px);
         w.xyz += normalize(cross(vTan, vV))*position.x*wide;
-        gl_Position = projectionMatrix*viewMatrix*w;
+        gl_Position = hollow(iRoot.xyz) ? vec4(2., 2., 2., 1.) : projectionMatrix*viewMatrix*w;
       }`,
     fragmentShader: `uniform vec3 uL, uWhite,uWhiteRoot,uBrown,uBrownRoot,uBlack,uBlackRoot,uPink;
       varying float vT, vA; varying vec3 vN, vTan, vV; varying vec4 vM; varying vec2 vO; varying vec3 vS; ${HAIR}
@@ -1302,6 +1328,7 @@ function growHair(m, perArea, fall = .22) {
       }` }));
   mesh.frustumCulled = false; mesh.userData.full = count; m.parent.add(mesh); coatHair.push(mesh);
 }
+Object.assign(furred.find(m => m.parent === head).material.uniforms, hole);
 for (const m of furred) if (m.parent !== mouth) { const ear = ears.some(e => e.pivot === m.parent.parent); growHair(m, ear ? 42000 : 38000, ear ? .5 : .22); }
 
 // the lids carry the same short hair as the face round them
@@ -1346,7 +1373,7 @@ function pet(big = true) {
 /* ------------------------------------------------------------------ what the puppy is doing */
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const act = { name: 'idle', t: 0, next: null, step: 0 };
-const me = { x: 0, z: 0, h: 0, v: 0, turn: 0, up: 0, gait: 0, dip: 0, curl: 0, wantUp: 0, wantV: 0, wantTurn: 0, wantDip: 0, wantCurl: 0, rear: 0, wantRear: 0, wave: 0, wantWave: 0, wavePhase: 0, face: 0, gazeX: 0, gazeY: 0, gaze: 0 };
+const me = { x: 0, z: 0, h: 0, v: 0, turn: 0, up: 0, gait: 0, dip: 0, curl: 0, wantUp: 0, wantV: 0, wantTurn: 0, wantDip: 0, wantCurl: 0, leap: .24, rear: 0, wantRear: 0, wave: 0, wantWave: 0, wavePhase: 0, face: 0, gazeX: 0, gazeY: 0, gaze: 0 };
 const cam = { zoom: 1, lift: 0, x: 0, z: 0, base: 6.1 };
 let patAge = 9, chosen = null;
 const buttons = [...document.querySelectorAll('#moves button')];
@@ -1368,8 +1395,8 @@ for (const b of buttons) b.addEventListener('click', () => command(b.dataset.do)
 addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && buttons[e.key - 1]) command(buttons[e.key - 1].dataset.do); });
 
 /* ------------------------------------------------------------------ a tennis ball */
-const BALL_R = .125, G = 8.5; let YARD = 2.15;                  // how far the ball may roll: set by the shape of the screen
-const ball = { on: false, state: 'free', wait: true, p: V(0, BALL_R, 0), v: V(), near: 0 };
+const BALL_R = .097, G = 8.5; let YARD = 2.15;                  // how far the ball may roll: set by the shape of the screen
+const ball = { on: false, state: 'free', wait: true, p: V(0, BALL_R, 0), v: V(), near: 0, slip: V(), turn: new THREE.Quaternion() };
 const ballMesh = (() => {
   const W = 512, H = 256, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H;
   const g = cv.getContext('2d'), gb = bp.getContext('2d'), im = g.createImageData(W, H), ib = gb.createImageData(W, H), seam = [];
@@ -1452,7 +1479,7 @@ let excite = 0, facing = -.5, nod = 0, blink = 2.2, tailPhase = 0, swingX = 0, s
 const amp = calm ? .25 : 1;
 const PUFF = 9, SHUT = -.5, LIFT = .034;                       // seconds of panting after the fun; closed jaw pose
 let puff = 0, gape = 0, pantPhase = 0;
-const BITE = forward(rimAt(0)).add(V(0, .012, .045)), bite = V();                  // where a ball sits between the lips
+const bite = V(); let chomp = 0, wantChomp = 0, clench = 0;                       // how far the jaws are apart for a ball
 const ease = (a, b, rate, dt) => a + (b - a)*(1 - Math.exp(-dt*rate));
 
 /* turn and run toward a spot; returns how far it still is */
@@ -1463,6 +1490,7 @@ function head4(x, z, top, stop = .1) {
   return d;
 }
 function think(dt) {
+  if (act.name !== 'ball') wantChomp = 0;
   act.t += dt; const t = act.t;
   me.wantUp = me.wantV = me.wantTurn = me.wantDip = me.wantCurl = me.gaze = 0;
   me.wantRear = me.wantWave = 0;
@@ -1496,30 +1524,66 @@ function think(dt) {
     if (t > 11) begin('home');
   } else if (act.name === 'ball') play(dt);
 }
+// where the mouth is when it stands with its head up, and when it bows to the floor: height, and how far in front of it
+const UP = { y: 1.16, z: .90 }, LOW = { y: .13, z: 1.0 };
+/* read the throw: the first moment the ball will pass somewhere a jump can take the mouth, in time to be there */
+function flight() {
+  const p = ball.p, v = ball.v; let best = null;
+  for (let t = .02; t < 1.3; t += .03) {
+    const y = p.y + v.y*t - G*t*t/2; if (y < BALL_R) break;
+    if (y < UP.y - .10 || y > UP.y + .40) continue;
+    const x = p.x + v.x*t, z = p.z + v.z*t; if (Math.hypot(x, z) > YARD) break;
+    const dx = x - me.x, dz = z - me.z, run = Math.abs(Math.hypot(dx, dz) - UP.z), turn = Math.abs(wrap(Math.atan2(dx, dz) - me.h)), jump = y > UP.y + .10;
+    const need = Math.max(0, run - .06)/2.9 + Math.max(0, turn - .12)/6 + (1 - me.up)*.12;
+    if (need > t || jump && t < .2 && hop > .6) continue;
+    if (!best || Math.abs(y - UP.y - .06) < Math.abs(best.y - UP.y - .06)) best = { t, x, y, z };          // the easiest height wins
+  }
+  return best;
+}
+function caught() {
+  ball.state = 'mouth'; ball.near = 0; act.step = 0; ball.slip.copy(ball.p).sub(bite); wantChomp = .97;
+  ball.turn.copy(head.getWorldQuaternion(tq)).invert().multiply(ballMesh.quaternion);                       // from now on it turns with the head
+  for (let i = 0; i < 4; i++) setTimeout(heart, 250 + i*110);
+}
 function play(dt) {
   const bx = ball.p.x - me.x, bz = ball.p.z - me.z, d = Math.hypot(bx, bz), e = wrap(Math.atan2(bx, bz) - me.h);
   me.gaze = 1; me.gazeX = clamp(e, -.95, .95); me.gazeY = Math.atan2(ball.p.y - 1.35, Math.max(d - .4, .4));
   if (ball.state === 'mouth') {
-    me.gaze = 0; ball.near += dt; excite = Math.max(excite, .8);
+    me.gaze = 0; ball.near += dt; excite = Math.max(excite, .8); wantChomp = .97;
     if (ball.near < .7) { me.wantUp = 1; return; }                                       // proud of itself
     if (!act.step) { me.wantUp = 1; if (head4(0, 0, 2.7, .06) < .32) act.step = 1; return; }
     const q = wrap(-me.h); if (act.step === 1) { me.wantUp = 1; me.wantTurn = clamp(q*6, -5, 5); if (Math.abs(q) < .07) { act.step = 2; ball.near = 1; } return; }
-    if (ball.near > 2.6) { axes(); ball.state = 'free'; ball.wait = true; ball.near = 0; ball.v.set(Math.sin(me.h)*.9, .5, Math.cos(me.h)*.9); act.step = 0; say('Throw it again'); }
-  } else if (ball.state === 'held' || ball.wait) {
-    if (ball.wait) { excite = Math.max(excite, .35); if (Math.abs(wrap(me.h)) > .1 && d > .5) me.wantTurn = -wrap(me.h)*4; return; }   // sits and stares at it
-    excite = Math.max(excite, .9); head4(ball.p.x, ball.p.z, 3, 1.15);
-    if (ball.p.y > .95 && d < 1.5 && hop > 1.1) hop = 0;                                   // jumps up for it
-  } else {
-    // the chase: aim a little ahead of the ball, drop the nose, snap it up
-    excite = Math.max(excite, .8); const lead = clamp(d*.16, 0, .35), low = ball.p.y < .75;
-    head4(ball.p.x + ball.v.x*lead, ball.p.z + ball.v.z*lead, 3.9, low ? .98 : .8);
-    if (d < .86 && Math.abs(e) < .6) me.wantV = -1.1;                                      // overran it: back up a step
-    if (low) me.wantDip = ss(1.9, 1.15, d)*ss(.9, .4, Math.abs(e));
-    else if (d < 1.2 && ball.p.y > 1.2 && hop > .9) hop = .12;
-    const gap = bite.distanceTo(ball.p), ready = act.t > .4 && d < 1.35 && Math.abs(e) < .35 && (low ? me.dip > .8 : true);
-    if (ready && gap < .5) { ball.near += dt; ball.v.multiplyScalar(Math.exp(-dt*9)); ball.p.lerp(bite, 1 - Math.exp(-dt*(8 + ball.near*50))); }
-    if (act.t > .4 && gap < .07 || (act.t > .4 && gap < .16 && me.dip > .5)) { ball.state = 'mouth'; ball.near = 0; act.step = 0; for (let i = 0; i < 4; i++) setTimeout(heart, 250 + i*110); }
+    if (ball.near > 2.3) wantChomp = 1.12;                                                 // lets go: the jaws part and it simply falls out
+    if (ball.near > 2.42) { ball.state = 'free'; ball.wait = true; ball.near = 0; ball.v.set(Math.sin(me.h)*.75, .1, Math.cos(me.h)*.75); act.step = 0; say('Throw it again'); }
+    return;
   }
+  wantChomp = 0;
+  if (ball.state === 'held' || ball.wait) {
+    if (ball.wait) { if ((ball.near += dt) < .3) wantChomp = 1; excite = Math.max(excite, .35); if (Math.abs(wrap(me.h)) > .1 && d > .5) me.wantTurn = -wrap(me.h)*4; return; }   // sits and stares at it
+    excite = Math.max(excite, .9); head4(ball.p.x, ball.p.z, 3, 1.15);
+    if (bite.distanceTo(ball.p) < .55) wantChomp = .5 + .5*Math.sin(now*9);                // snaps at it while you hold it
+    if (ball.p.y > .95 && d < 1.5 && hop > 1.1) { hop = 0; me.leap = .42; }                 // jumps up for it
+    return;
+  }
+  excite = Math.max(excite, .8); ball.near += dt;
+  const gap = bite.distanceTo(ball.p), c = flight();
+  if (c) {
+    // within reach: get under it, jaws open, and meet it in the air
+    head4(c.x, c.z, 4.2, UP.z); const over = Math.hypot(c.x - me.x, c.z - me.z) - UP.z; if (over < -.05) me.wantV = Math.max(-1.6, over*6);
+    if (c.t < .34) wantChomp = 1;
+    if (c.y > UP.y + .10 && c.t < .30 && hop > .7) { hop = 0; me.leap = clamp(c.y - UP.y, .1, .42); }
+  } else {
+    // out of reach: let it fall and bounce, run after it, then nose down and pick it up
+    const calm = ball.p.y < .34 && Math.abs(ball.v.y) < 1.5, lead = clamp(d*.16, 0, .35), x = ball.p.x + ball.v.x*lead, z = ball.p.z + ball.v.z*lead;
+    head4(x, z, 3.9, LOW.z + (calm ? 0 : .12));
+    const over = Math.hypot(x - me.x, z - me.z) - LOW.z;
+    if (Math.abs(over) < .30 && Math.abs(e) < .7) me.wantV = clamp(over*6, -1.5, 1.5) + (ball.v.x*Math.sin(me.h) + ball.v.z*Math.cos(me.h))*.8;   // small steps to line up, keeping pace with it
+    else if (over < 0) me.wantV = -1.3;                                                    // it is under its chest: back off to see it
+    if (calm) me.wantDip = ss(1.8, 1.15, d)*ss(.8, .35, Math.abs(e));
+    if (calm && me.dip > .35 && d < 1.45) wantChomp = 1;
+  }
+  const near = me.dip > .5 ? .125 + .15*ss(5, 8, ball.near) : .18;                         // it has to be at the open mouth, nothing pulls it there
+  if (act.t > .12 && chomp > .7 && gap < near) caught();
 }
 function moveBall(dt) {
   if (!ball.on) return;
@@ -1531,7 +1595,10 @@ function moveBall(dt) {
     const d = Math.hypot(ball.p.x, ball.p.z);                             // a soft fence keeps it in view
     if (d > YARD) { const nx = ball.p.x/d, nz = ball.p.z/d, k = ball.v.x*nx + ball.v.z*nz; ball.p.x = nx*YARD; ball.p.z = nz*YARD; if (k > 0) { ball.v.x -= nx*k*1.55; ball.v.z -= nz*k*1.55; } }
     if (ball.wait || act.name !== 'ball') { const x = ball.p.x - me.x, z = ball.p.z - me.z, q = Math.hypot(x, z); if (q < .8 && ball.p.y < .6) { ball.p.x += x/q*(.8 - q)*.2; ball.p.z += z/q*(.8 - q)*.2; } }
-  } else ball.p.copy(bite);
+  } else {
+    ball.slip.multiplyScalar(Math.exp(-dt*20)); ball.p.copy(bite).add(ball.slip);          // settles between the teeth as they close
+    ballMesh.quaternion.copy(head.getWorldQuaternion(tq)).multiply(ball.turn);
+  }
   if (ball.state !== 'mouth') { tmp.set(ball.v.z, 0, -ball.v.x); const w = tmp.length(); if (w > .01) ballMesh.rotateOnWorldAxis(tmp.divideScalar(w), w*dt/BALL_R); }
   ballMesh.position.copy(ball.p); ground.material.uniforms.uBall.value.set(ball.p.x, ball.p.y, ball.p.z, BALL_R);
 }
@@ -1572,7 +1639,7 @@ function tick(dt) {
   if (hop < .7) {
     const t = hop/.7;
     if (t < .2) sq = -Math.sin(t/.2*Math.PI)*.07;
-    else if (t < .7) { const u = (t - .2)/.5; y = Math.sin(u*Math.PI)*(act.name === 'ball' ? .42 : .24); sq = Math.sin(u*Math.PI)*.05; }
+    else if (t < .7) { const u = (t - .2)/.5; y = Math.sin(u*Math.PI)*(act.name === 'ball' ? me.leap : .24); sq = Math.sin(u*Math.PI)*.05; }
     else sq = -Math.sin((t - .7)/.3*Math.PI)*.08;
   }
   const party = act.name === 'pet' ? ss(0, 1.2, joy) : 0, jig = party*ss(.6, 1, act.t);
@@ -1632,7 +1699,7 @@ function tick(dt) {
   occ[1].p.set(0, lerp(.72, .66, up), lerp(.1, .06, up)); occ[2].p.set(0, lerp(.42, .66, up), lerp(-.36, -.40, up)); occ[1].r = lerp(.36, .32, up); occ[2].r = lerp(.4, .30, up);
 
   // head: turned to you, to the ball, or where it is going
-  neck.position.lerpVectors(NECK[0], NECK[1], up).applyMatrix4(bodyG.matrix); neck.position.y += me.rear*.10 - me.dip*.12; neck.position.z += me.dip*.05;
+  neck.position.lerpVectors(NECK[0], NECK[1], up).applyMatrix4(bodyG.matrix); neck.position.y += me.rear*.10 - me.dip*.27; neck.position.z += me.dip*.05;
   const az = wrap(controls.getAzimuthalAngle() - me.h), toYou = Math.abs(az) > 2.1 ? 0 : clamp(az*.92, -.95, .95), busy = ss(.3, 1.2, speed);
   let want = lerp(toYou, clamp(me.turn*.16, -.6, .6), busy), nodTo = -look.y*.2*(1 - busy) + .01 - happy*.1;
   if (act.name === 'round') { want = me.wantCurl ? Math.sign(me.wantCurl)*.95 : want; nodTo = .12; }
@@ -1664,29 +1731,31 @@ function tick(dt) {
   tu.uWag.value.set(size, tailPhase % (Math.PI*2));
 
   // mouth: closed at rest. fun opens it into a pant, which carries on, slows down and settles shut
-  const carry = ball.on && ball.state === 'mouth', snap = act.name === 'ball' && ball.state === 'free' && !ball.wait ? me.dip : 0;
+  const carry = ball.on && ball.state === 'mouth';
   if (joy > 0 || act.name === 'hi' || act.name === 'round' && act.t > .5 || act.name === 'run' && act.t > 1 || act.name === 'ball' && !ball.wait) puff = PUFF;
   else puff = Math.max(0, puff - dt);
   const effort = puff/PUFF, wide = carry ? .74 : ss(0, .55, effort);
   gape += (wide - gape)*(1 - Math.exp(-dt*(wide > gape ? 9 : 3)));
   pantPhase += dt*lerp(4, 12, effort);
-  const pant = carry ? 0 : (Math.sin(pantPhase)*.5 + .5)*gape*amp;
+  chomp = ease(chomp, wantChomp, wantChomp > chomp ? 16 : 24, dt); clench = ease(clench, carry ? 1 : 0, 22, dt); if (clench < .02) clench = 0; /*bite*/ gape = Math.max(gape, ss(0, .5, chomp));
+  const pant = carry ? 0 : (Math.sin(pantPhase)*.5 + .5)*gape*amp*(1 - chomp);
   mouth.children.forEach(c => { if (c.userData.own) c.visible = false; });
   // the tongue goes in over the first half of the closing; the lips come together over the rest
   const open = ss(0, .8, gape)**.8;
   jaw.rotation.x = lerp(SHUT, .13 + happy*.05*amp, open) + pant*lerp(.05, .09, effort);
   jaw.position.set(0, HINGE.y + LIFT*(1 - open), HINGE.z - .025*(1 - open));
+  jaw.rotation.x += chomp*.72; jaw.position.y -= chomp*.036;
   jaw.scale.set(lerp(.9, 1, open), lerp(.9, 1, open), 1);           // the chin tucks in behind the muzzle
   tongue.visible = gape > .4; tongue.position.z = -.07*(1 - ss(.4, .62, gape)); teeth.visible = false;            // teeth only ever sit under the tongue
-  roofMesh.visible = rimLip.visible = throat.visible = lining.visible = false; lips(open);
+  roofMesh.visible = rimLip.visible = throat.visible = lining.visible = false; lips(open, chomp, clench*BALL_R);
   seal.material.uniforms.uShow.value = ss(.44, .14, open); seal.visible = open < .44;
   beard.rotation.x = Math.max(jaw.rotation.x, 0) + Math.min(jaw.rotation.x, 0)*.28;   // the beard hangs: it only lifts a little as the mouth shuts
-  const o1 = ss(.25, .6, gape), o2 = ss(.55, 1, gape)*(1 - pant*.12);   // slides to the lip first, then rolls over it
+  const o1 = ss(.25, .6, gape), o2 = ss(.55, 1, gape)*(1 - pant*.12)*(1 - chomp);   // slides to the lip first, then rolls over it
   tongue.morphTargetInfluences[1] = 1 - o1; tongue.morphTargetInfluences[0] = o1*(1 - o2);
   tag.rotation.z = Math.sin(now*2.1)*.05*amp + clamp(vyaw*.1, -.3, .3);
 
 
-  if (carry || snap > .6) tongue.visible = false;
+  if (carry) tongue.visible = false;
 
   // eyes
   blink -= dt; if (blink < -.16) blink = Math.random() < .2 ? .12 : 1.8 + Math.random()*3;
