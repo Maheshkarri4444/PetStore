@@ -1479,6 +1479,7 @@ let excite = 0, facing = -.5, nod = 0, blink = 2.2, tailPhase = 0, swingX = 0, s
 const amp = calm ? .25 : 1;
 const PUFF = 9, SHUT = -.5, LIFT = .034;                       // seconds of panting after the fun; closed jaw pose
 let puff = 0, gape = 0, pantPhase = 0;
+let bursts = false, burst = false, burstT = 0;                  // round, pet, run and ball: pant a little, close the mouth, pant again
 const bite = V(); let chomp = 0, wantChomp = 0, clench = 0;                       // how far the jaws are apart for a ball
 const ease = (a, b, rate, dt) => a + (b - a)*(1 - Math.exp(-dt*rate));
 
@@ -1732,10 +1733,15 @@ function tick(dt) {
 
   // mouth: closed at rest. fun opens it into a pant, which carries on, slows down and settles shut
   const carry = ball.on && ball.state === 'mouth';
-  if (joy > 0 || act.name === 'hi' || act.name === 'round' && act.t > .5 || act.name === 'run' && act.t > 1 || act.name === 'ball' && !ball.wait) puff = PUFF;
+  if (joy > 0 || act.name === 'hi' || act.name === 'round' && act.t > .5 || act.name === 'run' && act.t > 1 || act.name === 'ball' && !ball.wait) {
+    const was = bursts && puff > 0; bursts = act.name !== 'hi'; puff = bursts ? 4 : PUFF;
+    if (bursts && !was) { burst = true; burstT = 1.2 + Math.random()*.8; }
+  }
   else puff = Math.max(0, puff - dt);
-  const effort = puff/PUFF, wide = carry ? .74 : ss(0, .55, effort);
-  gape += (wide - gape)*(1 - Math.exp(-dt*(wide > gape ? 9 : 3)));
+  if (carry) { burst = true; burstT = 1.3; }                   // out of breath once the ball is dropped
+  else if (bursts && (burstT -= dt) < 0) { burst = !burst && puff > 1; burstT = burst ? 1.1 + Math.random()*1.5 : .7 + Math.random()*1.1; }
+  const panting = bursts ? +(burst && puff > 0) : ss(0, .55, puff/PUFF), effort = bursts ? .9 : puff/PUFF, wide = carry ? .74 : panting;
+  gape += (wide - gape)*(1 - Math.exp(-dt*(wide > gape ? 10 : bursts ? 9 : 3)));
   pantPhase += dt*lerp(4, 12, effort);
   chomp = ease(chomp, wantChomp, wantChomp > chomp ? 16 : 24, dt); clench = ease(clench, carry ? 1 : 0, 22, dt); if (clench < .02) clench = 0; /*bite*/ gape = Math.max(gape, ss(0, .5, chomp));
   const pant = carry ? 0 : (Math.sin(pantPhase)*.5 + .5)*gape*amp*(1 - chomp);
