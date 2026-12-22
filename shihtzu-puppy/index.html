@@ -1402,7 +1402,7 @@ addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && 
 
 /* ------------------------------------------------------------------ a tennis ball */
 const BALL_R = .097, G = 8.5; let YARD = 2.15;                  // how far the ball may roll: set by the shape of the screen
-const ball = { on: false, state: 'free', wait: true, p: V(0, BALL_R, 0), v: V(), near: 0, slip: V(), turn: new THREE.Quaternion() };
+const ball = { on: false, state: 'free', wait: true, p: V(0, BALL_R, 0), v: V(), near: 0, loose: false, slip: V(), turn: new THREE.Quaternion() };
 const ballMesh = (() => {
   const W = 512, H = 256, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H;
   const g = cv.getContext('2d'), gb = bp.getContext('2d'), im = g.createImageData(W, H), ib = gb.createImageData(W, H), seam = [];
@@ -1561,7 +1561,7 @@ function play(dt) {
     if (!act.step) { me.wantUp = 1; if (head4(0, 0, 2.7, .06) < .32) act.step = 1; return; }
     const q = wrap(-me.h); if (act.step === 1) { me.wantUp = 1; me.wantTurn = clamp(q*6, -5, 5); if (Math.abs(q) < .07) { act.step = 2; ball.near = 1; } return; }
     if (ball.near > 2.3) wantChomp = 1.12;                                                 // lets go: the jaws part and it simply falls out
-    if (ball.near > 2.42) { ball.state = 'free'; ball.wait = true; ball.near = 0; ball.v.set(Math.sin(me.h)*.75, .1, Math.cos(me.h)*.75); act.step = 0; say('Throw it again'); }
+    if (ball.near > 2.42) { ball.state = 'free'; ball.wait = ball.loose = true; ball.near = 0; ball.v.set(Math.sin(me.h)*.75, .1, Math.cos(me.h)*.75); act.step = 0; say('Throw it again'); }
     return;
   }
   wantChomp = 0;
@@ -1581,27 +1581,66 @@ function play(dt) {
     if (c.y > UP.y + .10 && c.t < .30 && hop > .7) { hop = 0; me.leap = clamp(c.y - UP.y, .1, .42); }
   } else {
     // out of reach: let it fall and bounce, run after it, then nose down and pick it up
-    const calm = ball.p.y < .34 && Math.abs(ball.v.y) < 1.5, lead = clamp(d*.16, 0, .35), x = ball.p.x + ball.v.x*lead, z = ball.p.z + ball.v.z*lead;
+    const calm = ball.p.y < .34 && Math.abs(ball.v.y) < (me.dip > .2 ? 2.4 : 1.5), lead = clamp(d*.16, 0, .35), x = ball.p.x + ball.v.x*lead, z = ball.p.z + ball.v.z*lead;
     head4(x, z, 3.9, LOW.z + (calm ? 0 : .12));
     const over = Math.hypot(x - me.x, z - me.z) - LOW.z;
     if (Math.abs(over) < .30 && Math.abs(e) < .7) me.wantV = clamp(over*6, -1.5, 1.5) + (ball.v.x*Math.sin(me.h) + ball.v.z*Math.cos(me.h))*.8;   // small steps to line up, keeping pace with it
     else if (over < 0) me.wantV = -1.3;                                                    // it is under its chest: back off to see it
-    if (calm) me.wantDip = ss(1.8, 1.15, d)*ss(.8, .35, Math.abs(e));
+    if (calm) me.wantDip = ss(1.8, 1.15, d)*ss(.8, .35, Math.abs(e))*ss(-.20, -.07, over);          // not onto a ball that is right under its chin
     if (calm && me.dip > .35 && d < 1.45) wantChomp = 1;
   }
   const near = me.dip > .5 ? .125 + .15*ss(5, 8, ball.near) : .18;                         // it has to be at the open mouth, nothing pulls it there
   if (act.t > .12 && chomp > .7 && gap < near) caught();
 }
+/* the puppy is solid: the same shapes its skin was wrapped round, each in the frame of the part it belongs to */
+const legShape = L => {
+  const P = L.pivot, at = (x, y, z) => [x - P.x, y - P.y, z - P.z], s = L.s, X = L.hind ? s*.385 : s*.175, Y = s*.205;
+  const sit = L.hind ? [[at(X, .085, -.05), at(X, .085, .22), .095, .095]] : [[at(P.x, .6, .16), at(X, .17, .34), .11, .108], [at(X, .10, .36), at(X, .09, .48), .12, .10]];
+  const up = L.hind ? [[at(Y, .56, -.44), at(Y, .17, -.54), .13, .09], [at(Y, .09, -.50), at(Y, .08, -.38), .10, .09]] : [[at(P.x, .62, .14), at(X, .17, .15), .12, .10], [at(X, .10, .17), at(X, .09, .27), .11, .10]];
+  const h = at(s*.3, .32, -.26);
+  return p => { let d = 9; for (const c of L.morph > .5 ? up : sit) d = Math.min(d, cap(p, ...c)); return L.hind && L.morph < .5 ? Math.min(d, ell(p, h[0], h[1], h[2], .19, .3, .32)) : d; };
+};
+const plume = a => [0, Math.sin(a)*.58, (1 - Math.cos(a))*.58], face = V();
+const solids = [
+  { o: head, pad: .05, f: p => { face.copy(p); face.z -= reach(p); return Math.min(muzzle(face), sph(face, noseAt.x, noseAt.y, noseAt.z, .07)); } },
+  { o: bodyG, pad: .07, f: p => me.up > .98 ? bodyStand(p) : me.up < .02 ? bodySDF(p) : lerp(bodySDF(p), bodyStand(p), me.up) },
+  ...legs.map(L => ({ o: L.root, pad: .035, f: legShape(L) })),
+  ...ears.map((e, i) => ({ o: e.pivot, pad: .02, f: p => cap(p, [0, -.08, 0], [(i ? 1 : -1)*.05, -.48, 0], .13, .13) })),
+  { o: tail, pad: .03, f: p => Math.min(cap(p, plume(.25), plume(.8), .08, .13), cap(p, plume(.8), plume(1.3), .13, .13)) },
+].map(s => ({ ...s, was: new THREE.Matrix4(), seen: false }));
+const local = V(), norm = V(), rel = V(), skinV = V();
+function bump(dt, most) {
+  if (Math.hypot(ball.p.x - me.x, ball.p.z - me.z) > 1.7) return;
+  for (const s of solids) {
+    s.o.worldToLocal(local.copy(ball.p)); const d = s.f(local) - s.pad - BALL_R;
+    if (s.o === head) {                                          // the open mouth is the one way in
+      if (ball.loose) { if (d > 0) ball.loose = false; else continue; }
+      if (d < 0 && chomp > .3 && local.z > BITE.z - .04 && Math.hypot(local.x, local.y - BITE.y) < .17 + .5*Math.max(0, local.z - BITE.z)) continue;
+    }
+    if (d >= 0) continue;
+    norm.copy(gradient(s.f, local)).transformDirection(s.o.matrixWorld);
+    if (ball.p.y < BALL_R + .03 && norm.y < 0) { norm.y = 0; if (norm.lengthSq() < 1e-4) norm.set(Math.sin(me.h), 0, Math.cos(me.h)); norm.normalize(); }      // no way down: out to the side
+    skinV.set(0, 0, 0); if (s.seen) skinV.copy(ball.p).sub(tmp2.copy(local).applyMatrix4(s.was)).divideScalar(Math.max(dt, .004)).clampLength(0, 2.5*Math.exp(-Math.max(0, ball.near - 1.5)*.6));          // a moving puppy knocks it on
+    ball.p.addScaledVector(norm, Math.min(-d, most)); if (ball.p.y < BALL_R) ball.p.y = BALL_R;
+    rel.copy(ball.v).sub(skinV); const k = rel.dot(norm);
+    if (k < 0) { const hard = k < -.7; ball.v.addScaledVector(norm, -k*(hard ? 1 + .58*Math.exp(-Math.max(0, ball.near - 1)*.7) : 1)); if (hard) ball.v.addScaledVector(rel.addScaledVector(norm, -k), -.12); }   // fur takes some of the bounce
+    if (norm.y > .6) { const c = Math.cos(me.h), q = Math.sin(me.h), side = (ball.p.x - me.x)*c - (ball.p.z - me.z)*q < 0 ? -1 : 1; ball.v.x += side*c*dt*6; ball.v.z -= side*q*dt*6; }                 // never comes to rest up there
+  }
+}
 function moveBall(dt) {
+  roll(dt);
+  for (const s of solids) { s.was.copy(s.o.matrixWorld); s.seen = ball.on; }
+}
+function roll(dt) {
   if (!ball.on) return;
-  if (ball.state === 'held') { tmp.copy(ball.p); ball.p.lerp(hand, 1 - Math.exp(-dt*30)); ball.v.copy(ball.p).sub(tmp).divideScalar(dt); }
+  if (ball.state === 'held') { tmp.copy(ball.p); ball.p.lerp(hand, 1 - Math.exp(-dt*30)); for (let i = 0; i < 3; i++) bump(dt, .5); ball.v.copy(ball.p).sub(tmp).divideScalar(dt); }
   else if (ball.state === 'free') {
-    ball.v.y -= G*dt; ball.p.addScaledVector(ball.v, dt);
+    ball.v.y -= G*dt; const n = Math.max(1, Math.ceil(ball.v.length()*dt/.035));            // small steps, so a fast ball cannot skip through
+    for (let i = 0; i < n; i++) { ball.p.addScaledVector(ball.v, dt/n); bump(dt, .06); }
     if (ball.p.y < BALL_R) { ball.p.y = BALL_R; ball.v.y = ball.v.y < -.5 ? -ball.v.y*.62 : 0; ball.v.x *= .86; ball.v.z *= .86; }
     if (ball.p.y < BALL_R + .01) { const f = Math.exp(-dt*.95); ball.v.x *= f; ball.v.z *= f; }
     const d = Math.hypot(ball.p.x, ball.p.z);                             // a soft fence keeps it in view
     if (d > YARD) { const nx = ball.p.x/d, nz = ball.p.z/d, k = ball.v.x*nx + ball.v.z*nz; ball.p.x = nx*YARD; ball.p.z = nz*YARD; if (k > 0) { ball.v.x -= nx*k*1.55; ball.v.z -= nz*k*1.55; } }
-    if (ball.wait || act.name !== 'ball') { const x = ball.p.x - me.x, z = ball.p.z - me.z, q = Math.hypot(x, z); if (q < .8 && ball.p.y < .6) { ball.p.x += x/q*(.8 - q)*.2; ball.p.z += z/q*(.8 - q)*.2; } }
   } else {
     ball.slip.multiplyScalar(Math.exp(-dt*20)); ball.p.copy(bite).add(ball.slip);          // settles between the teeth as they close
     ballMesh.quaternion.copy(head.getWorldQuaternion(tq)).multiply(ball.turn);
