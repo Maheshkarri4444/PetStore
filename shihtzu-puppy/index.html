@@ -1277,7 +1277,9 @@ function growHair(m, perArea, fall = .22) {
         vN = normalize(mat3(modelMatrix)*NB);
         vV = cameraPosition - w.xyz; vO = occlude(w.xyz, vN);
         float wide = .00125*clamp(iRoot.w/.09,.55,1.)*mix(.75,1.25,s2)*(1.-pow(t,2.2)*.92);
-        float px = uPx*length(vV)*.55; vA = pow(min(1., wide/px), mix(1., .38, smoothstep(6.6, 8.6, length(vV)))); wide = max(wide, px);
+        float px = uPx*length(vV)*.55; vA = min(1., wide/px);
+        // from far off a hair is thinner than a pixel: rather than fade them all into a see-through net, show fewer of them, each one solid
+        float few = .75*smoothstep(1.12, .90, .00125/px); vA = clamp((vA - fract(s*43.7 + s2*91.3)*few)/(1. - few), 0., 1.); wide = max(wide, px);
         w.xyz += normalize(cross(vTan, vV))*position.x*wide;
         gl_Position = projectionMatrix*viewMatrix*w;
       }`,
