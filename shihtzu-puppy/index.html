@@ -198,7 +198,7 @@ const HAIR = /* glsl */`
   }`;
 /* every furry part can carry a second, standing shape; legs also bend at two joints, and the rump swings round in a turn */
 const POSE = /* glsl */`
-  uniform float uMorph, uCurl; uniform vec4 uBendA, uBendB;             // bend: height of the joint, its z, angle, softness
+  uniform float uMorph, uCurl; uniform vec4 uArm; uniform vec3 uReach; uniform vec4 uBendA, uBendB;             // bend: height of the joint, its z, angle, softness
   vec2 turnX(vec2 yz, float a){ float c = cos(a), s = sin(a); return vec2(c*yz.x - s*yz.y, s*yz.x + c*yz.y); }
   void joint(vec4 J, float ry, inout vec3 q, inout vec3 n){
     if(J.z == 0.) return; float a = J.z*smoothstep(J.x+J.w, J.x-J.w, ry);
@@ -207,8 +207,13 @@ const POSE = /* glsl */`
   void pose(vec3 rest, inout vec3 q, inout vec3 n){
     joint(uBendB, rest.y, q, n); joint(uBendA, rest.y, q, n);
     float z = min(q.z + .05, 0.); q.x += uCurl*z*z;
+    if(uArm.w > 0.){                                       // a raised arm draws the skin and fur of the chest out into a shoulder
+      vec3 d = rest - uArm.xyz; float g = exp(-dot(d, d)/.032)*uArm.w*smoothstep(-.02, -.17, rest.x)*smoothstep(.97, .84, rest.y); vec3 dir = normalize(uReach), h = q - rest, dg = -d*g/.016;
+      n = normalize(n - dg*dot(uReach, n)/max(.45, 1. + dot(uReach, dg)));
+      q = rest + uReach*g + mix(h, (dir*.9 + n*.42)*length(h), min(1., g*1.1));
+    }
   }`;
-const poseUniforms = () => ({ uMorph: { value: 0 }, uCurl: { value: 0 }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
+const poseUniforms = () => ({ uMorph: { value: 0 }, uCurl: { value: 0 }, uArm: { value: new THREE.Vector4(0, 0, 0, 0) }, uReach: { value: V(0, 1, 0) }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
 const PX = { value: .001 };                                    // size of one screen pixel at distance 1
 const furred = [];
 
@@ -1606,12 +1611,17 @@ function tick(dt) {
       L.bendA = lerp(L.bendA, .10, me.rear); L.bendB = lerp(L.bendB, .85, me.rear);
     }
     if (front && i === 0 && wave) {                              // the raised paw
-      L.rx = lerp(L.rx, -1.98, wave); L.rz = lerp(L.rz, .78 + sway*.32, wave);
-      L.bendA = lerp(L.bendA, -.80, wave); L.bendB = lerp(L.bendB, .24, wave); L.dy += .10*wave; L.dx = -.17*wave; L.dz = .10*wave;
+      L.rx = lerp(L.rx, -2.45, wave); L.rz = lerp(L.rz, .62 + sway*.085, wave);
+      L.bendA = lerp(L.bendA, -.06, wave); L.bendB = lerp(L.bendB, .10, wave); L.dy += .09*wave; L.dx = -.055*wave; L.dz = .035*wave;
     } else L.dx = L.dz = 0;
     // the hip or shoulder rides on the trunk, the paw stays on the floor
     tmp.copy(p).applyMatrix4(bodyG.matrix); const zc = Math.min(p.z + .05, 0), side = me.curl*zc*zc;
     L.root.position.set(lerp(p.x, tmp.x, up) + side + L.dx, lerp(p.y, tmp.y, front ? me.rear : 0) + L.dy, lerp(p.z, tmp.z, Math.max(up, front ? me.rear : 0)) + L.dz); L.root.rotation.set(L.rx, L.hind ? -Math.atan(2*me.curl*-zc) : 0, L.rz);
+    if (i === 0) {                                               // where the shoulder is, and which way it reaches, as the trunk sees it
+      const u = torso.material.uniforms, dir = u.uReach.value.set(0, -1, 0).applyEuler(L.root.rotation).applyQuaternion(tq.setFromEuler(bodyG.rotation).invert());
+      tmp2.copy(L.root.position).applyMatrix4(tm.copy(bodyG.matrix).invert()).addScaledVector(dir, .10); tmp2.y -= .03;
+      u.uArm.value.set(tmp2.x, tmp2.y, tmp2.z, wave); dir.multiplyScalar(.17);
+    }
     L.kneeN.rotation.x = L.bendA; L.foot.rotation.x = L.bendB;
     for (const m of L.furs) { const u = m.material.uniforms; u.uMorph.value = L.morph; u.uBendA.value.set(L.knee.y, L.knee.z, L.bendA, .09); u.uBendB.value.set(L.ankle.y, L.ankle.z, L.bendB, .05); }
     for (const q of L.extras) q.m.position.lerpVectors(q.a, q.b, L.morph);
@@ -1627,7 +1637,7 @@ function tick(dt) {
   if (me.gaze) { want = me.gazeX; nodTo = clamp(-me.gazeY*.8, -.5, .45); }
   nodTo = lerp(nodTo, -Math.atan2(camera.position.y - 1.75, Math.hypot(camera.position.x - me.x, camera.position.z - me.z))*.8, me.face);   // eye to eye
   facing = ease(facing, want, busy || me.gaze ? 9 : 4, dt); nod = ease(nod, nodTo, 9, dt);
-  const tilt = (.09 + Math.sin(now*.8)*.035*amp)*(1 - busy)*(1 - me.gaze*.4) + (happy + jig*.6)*Math.sin(now*7)*.05*amp + wave*(.07 + sway*.025);
+  const tilt = (.09 + Math.sin(now*.8)*.035*amp)*(1 - busy)*(1 - me.gaze*.4) + (happy + jig*.6)*Math.sin(now*7)*.05*amp + wave*.06;
   neck.rotation.order = 'YXZ';
   neck.rotation.set(lerp(nod, .78, me.dip) - Math.sin(g1 + .6)*.05*stride - pitch*.4*(1 - me.dip), (facing + look.x*.3*(1 - busy)*(1 - me.gaze)*(1 - me.face))*(1 - me.dip*.6), (tilt - look.x*.06*(1 - me.gaze)*(1 - me.face))*(1 - me.dip));
 
@@ -1698,7 +1708,7 @@ function tick(dt) {
   under.set(me.x, 0, me.z, 1);
   for (const o of occ) { tmp2.copy(o.p).applyMatrix4(o.o.matrixWorld); o.w.set(tmp2.x, tmp2.y, tmp2.z, o.r); }
 }
-const torso = bodyG.children[0]; for (const L of legs) for (const m of L.furs) m.userData.leg = L;
+const torso = bodyG.children[0], tq = new THREE.Quaternion(), tm = new THREE.Matrix4(); for (const L of legs) for (const m of L.furs) m.userData.leg = L;
 let prev = performance.now(), thick = 1;
 renderer.setAnimationLoop(t => {
   const raw = t - prev; prev = t;
