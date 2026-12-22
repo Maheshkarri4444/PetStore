@@ -40,7 +40,7 @@
 </script>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="A happy, fluffy 3D Shih Tzu puppy that can wave, run, spin and fetch a ball. Press space to pet it."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="A happy, fluffy 3D Shih Tzu puppy that can wave, run, spin, fetch a ball and score goals. Press space to pet it."></canvas>
 <p id="hint" aria-live="polite">Pet the puppy, or drag to turn it around</p>
 <div id="moves" role="group" aria-label="Things the puppy can do">
   <button type="button" data-do="hi" aria-pressed="false">Say hi</button>
@@ -48,6 +48,7 @@
   <button type="button" data-do="pet" aria-pressed="false">Pet</button>
   <button type="button" data-do="run" aria-pressed="false">Run</button>
   <button type="button" data-do="ball" aria-pressed="false">Play ball</button>
+  <button type="button" data-do="foot" aria-pressed="false">Football</button>
 </div>
 
 <script type="module">
@@ -1379,7 +1380,7 @@ function pet(big = true) {
 /* ------------------------------------------------------------------ what the puppy is doing */
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const act = { name: 'idle', t: 0, next: null, step: 0 };
-const me = { x: 0, z: 0, h: 0, v: 0, turn: 0, up: 0, gait: 0, dip: 0, curl: 0, wantUp: 0, wantV: 0, wantTurn: 0, wantDip: 0, wantCurl: 0, leap: .24, rear: 0, wantRear: 0, wave: 0, wantWave: 0, wavePhase: 0, face: 0, gazeX: 0, gazeY: 0, gaze: 0 };
+const me = { x: 0, z: 0, h: 0, v: 0, turn: 0, up: 0, gait: 0, dip: 0, curl: 0, wantUp: 0, wantV: 0, wantTurn: 0, wantDip: 0, wantCurl: 0, leap: .24, rear: 0, wantRear: 0, perch: 0, wantPerch: 0, wave: 0, wantWave: 0, wavePhase: 0, face: 0, gazeX: 0, gazeY: 0, gaze: 0 };
 const cam = { zoom: 1, lift: 0, x: 0, z: 0, base: 6.1 };
 let patAge = 9, chosen = null;
 const buttons = [...document.querySelectorAll('#moves button')];
@@ -1388,11 +1389,12 @@ const show = name => { chosen = name; for (const b of buttons) b.setAttribute('a
 function begin(name, next = null) { act.name = name; act.t = 0; act.step = 0; act.next = next; if (name === 'idle') show(null); }
 const atHome = () => Math.hypot(me.x, me.z) < .2 && Math.abs(wrap(me.h)) < .15;
 function command(name) {
-  if (name === 'ball' && ball.on) { putAway(); begin('home'); show(null); say(''); return; }          // the same button ends the game
+  if (ball.on && ball.kind === name) { putAway(); begin('home'); show(null); say(''); return; }          // the same button ends the game
   if (name === 'run' && act.name === 'run') { begin('home'); show(null); return; }
   if (ball.on) putAway();
   joy = name === 'pet' ? joy : 0; show(name); say('');
   if (name === 'ball') { bringBall(); begin('ball'); say('Grab the ball and throw it'); }
+  else if (name === 'foot') { bringFoot(); begin('foot'); }
   else if (name === 'pet') { begin(atHome() ? 'pet' : 'home', atHome() ? null : 'pet'); if (atHome()) pet(); }
   else if (name === 'hi' && !atHome()) begin('home', 'hi');
   else begin(name);
@@ -1402,8 +1404,8 @@ addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && 
 
 /* ------------------------------------------------------------------ a tennis ball */
 const BALL_R = .097, G = 8.5; let YARD = 2.15;                  // how far the ball may roll: set by the shape of the screen
-const ball = { on: false, state: 'free', wait: true, p: V(0, BALL_R, 0), v: V(), near: 0, loose: false, slip: V(), turn: new THREE.Quaternion() };
-const ballMesh = (() => {
+const ball = { kind: 'ball', r: BALL_R, in: false, guide: '', on: false, state: 'free', wait: true, p: V(0, BALL_R, 0), v: V(), near: 0, loose: false, slip: V(), turn: new THREE.Quaternion() };
+const tennisMesh = (() => {
   const W = 512, H = 256, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H;
   const g = cv.getContext('2d'), gb = bp.getContext('2d'), im = g.createImageData(W, H), ib = gb.createImageData(W, H), seam = [];
   for (let k = 0; k < 220; k++) { const t = k/220*Math.PI*2; seam.push([.75*Math.cos(t) + .25*Math.cos(3*t), .75*Math.sin(t) - .25*Math.sin(3*t), 2*Math.sqrt(.75*.25)*Math.sin(2*t)]); }
@@ -1419,24 +1421,106 @@ const ballMesh = (() => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 64, 40), new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 1.6, roughness: .95, sheen: 1, sheenRoughness: .6, sheenColor: '#e9f58a' }));
   m.visible = false; scene.add(m); return m;
 })();
+let ballMesh = tennisMesh;
+const wear = kind => { ballMesh.visible = false; ball.kind = kind; ball.r = kind === 'foot' ? FOOT_R : BALL_R; ballMesh = kind === 'foot' ? footMesh : tennisMesh; };       // which ball is in play
 const right = V(), away = V();
 const axes = () => { right.set(1, 0, 0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize(); away.set(right.z, 0, -right.x); };     // along the floor, as seen on screen
 function bringBall() {
-  axes(); ball.on = ball.wait = true; ball.state = 'free'; ball.near = 0; ballMesh.visible = true;
+  wear('ball'); axes(); ball.on = ball.wait = true; ball.state = 'free'; ball.near = 0; ballMesh.visible = true;
   ball.p.set(0, 1.5, 0).addScaledVector(right, .95).addScaledVector(away, -.75); ball.v.set(0, 0, 0);
 }
-function putAway() { ball.on = false; ball.state = 'free'; ballMesh.visible = false; ground.material.uniforms.uBall.value.w = 0; controls.enabled = true; }
+function putAway() { ball.on = ball.in = ball.wait = GOAL.on = F.shot = false; ball.guide = ''; ball.state = 'free'; ballMesh.visible = false; ground.material.uniforms.uBall.value.w = 0; controls.enabled = true; }
+/* ------------------------------------------------------------------ a football and a goal */
+const FOOT_R = .42;                                            // half as tall as the puppy
+const footMesh = (() => {
+  // a classic ball: every point belongs to the nearest of 12 black and 20 white panels
+  const g = (1 + Math.sqrt(5))/2, ico = [], faces = [];
+  for (const a of [-1, 1]) for (const b of [-g, g]) ico.push([0, a, b], [a, b, 0], [b, 0, a]);
+  const len = Math.hypot(1, g), P = ico.map(q => q.map(c => c/len)), dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) if (dot(P[i], P[j]) > .4 && dot(P[j], P[k]) > .4 && dot(P[i], P[k]) > .4) {
+    const c = [0, 1, 2].map(n => P[i][n] + P[j][n] + P[k][n]), l = Math.hypot(...c); faces.push(c.map(n => n/l)); }
+  const W = 1024, H = 512, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H;
+  const cx = cv.getContext('2d'), cb = bp.getContext('2d'), im = cx.createImageData(W, H), ib = cb.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const a = x/W*Math.PI*2, b = y/H*Math.PI, n = [-Math.cos(a)*Math.sin(b), Math.cos(b), Math.sin(a)*Math.sin(b)]; let one = -9, two = -9, black = 0;
+    P.forEach(c => { const v = dot(n, c)/.9393; if (v > one) { two = one; one = v; black = 1; } else if (v > two) two = v; });
+    faces.forEach(c => { const v = dot(n, c)/.9150; if (v > one) { two = one; one = v; black = 0; } else if (v > two) two = v; });
+    const seam = ss(.016, .005, one - two), puff = ss(0, .07, one - two), k = (y*W + x)*4, base = black ? 26 : 246, grain = (Math.random() - .5)*5;
+    im.data[k] = lerp(base, 70, seam*(1 - black)) + grain; im.data[k+1] = lerp(base + black*2, 74, seam*(1 - black)) + grain; im.data[k+2] = lerp(base - (1 - black)*4 + black*6, 80, seam*(1 - black)) + grain; im.data[k+3] = 255;
+    ib.data[k] = ib.data[k+1] = ib.data[k+2] = 60 + 180*puff + grain; ib.data[k+3] = 255;
+  }
+  cx.putImageData(im, 0, 0); cb.putImageData(ib, 0, 0);
+  const map = new THREE.CanvasTexture(cv), bump = new THREE.CanvasTexture(bp); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(FOOT_R, 64, 40), new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.2, roughness: .42, clearcoat: .45, clearcoatRoughness: .3 }));
+  m.visible = false; scene.add(m); return m;
+})();
+/* the goal: a white frame with a real, soft net. its own axes: x along the bar, y up, z into the net */
+const GOAL = { w: 2.6, h: 1.55, top: .52, deep: 1.15, x: 0, z: -2, gx: 0, gz: -1, d: 2, pop: 0, on: false, hit: V(), force: 0, t: 9 };
+const goal = new THREE.Group(); goal.visible = false; scene.add(goal);
+const netDeep = y => lerp(GOAL.deep, GOAL.top, clamp(y/GOAL.h));
+const nets = (() => {
+  const { w, h, top, deep } = GOAL, white = gloss('#fbfcfd', { roughness: .3 }), steel = gloss('#d5dde4', { roughness: .4 });
+  const bar = (a, b, r, mat) => { const A = V(...a), B = V(...b), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, A.distanceTo(B), 6, 18), mat); m.position.copy(A).add(B).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize()); goal.add(m); };
+  const X = w/2, R = .045;
+  for (const s of [-1, 1]) { bar([s*X, R, 0], [s*X, h, 0], R, white); bar([s*X, h, 0], [s*X, h - .02, top], .016, steel); bar([s*X, h - .02, top], [s*X, .018, deep], .016, steel); bar([s*X, .018, 0], [s*X, .018, deep], .016, steel); }
+  bar([-X, h, 0], [X, h, 0], R, white); bar([-X, .018, deep], [X, .018, deep], .016, steel); bar([-X, h - .02, top], [X, h - .02, top], .012, steel);
+  // the cords: a repeating diamond, drawn once
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.lineCap = 'round';
+  for (const [col, wide] of [['rgba(150,170,188,.9)', 12], ['#ffffff', 8]]) { c.strokeStyle = col; c.lineWidth = wide; for (const o of [-128, 0, 128]) { c.beginPath(); c.moveTo(o - 8, -8); c.lineTo(o + 136, 136); c.moveTo(o + 136, -8); c.lineTo(o - 8, 136); c.stroke(); } }
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: .92 }), CELL = .17;
+  const sheet = (f, su, sv, nu, nv) => {
+    const g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position, uv = g.attributes.uv, q = V();
+    for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = uv.getY(i); f(u, v, q); p.setXYZ(i, q.x, q.y, q.z); uv.setXY(i, u*su/CELL, v*sv/CELL); }
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 2; m.userData.rest = p.array.slice(); m.userData.pin = Float32Array.from({ length: p.count }, (_, i) => { const u = i % (nu + 1)/nu, v = Math.floor(i/(nu + 1))/nv; return Math.min(1, 16*u*(1 - u)*v*(1 - v)*1.4); }); goal.add(m); return m;
+  };
+  const sag = (u, v) => .07*Math.sin(u*Math.PI)*Math.sin(v*Math.PI);
+  return [
+    sheet((u, v, q) => q.set((u - .5)*w, v*(h - .02), lerp(deep, top, v) + sag(u, v)), w, Math.hypot(h, deep - top), 34, 22),
+    sheet((u, v, q) => q.set((u - .5)*w, h - .01 - sag(u, v), v*top), w, top, 24, 6),
+    ...[-1, 1].map(s => sheet((u, v, q) => q.set(s*(w/2 + sag(u, v)*.5), v*(h - .02), u*lerp(deep, top, v)), (deep + top)/2, h, 14, 18)),
+  ];
+})();
+{ // soft shade on the floor below the frame
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'), size = GOAL.w + 1, S = 256/size, L = .5*S, T = (size - GOAL.deep)/2*S;
+  c.lineJoin = 'round'; for (let k = 1; k <= 14; k++) { c.strokeStyle = 'rgba(24,38,64,.034)'; c.lineWidth = k*2.6; c.strokeRect(L, T, GOAL.w*S, GOAL.deep*S); } c.fillStyle = 'rgba(24,38,64,.10)'; c.fillRect(L, T, GOAL.w*S, GOAL.deep*S);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false })); m.rotation.x = Math.PI/2; m.material.side = THREE.DoubleSide; m.position.set(0, .004, GOAL.deep/2); m.renderOrder = 0; goal.add(m);
+}
+/* the net gives where the ball lands in it, then swings back and settles */
+function sway(dt) {
+  GOAL.pop = ease(GOAL.pop, GOAL.on ? 1 : 0, 9, dt); goal.visible = GOAL.pop > .02; if (!goal.visible) return;
+  goal.scale.setScalar(GOAL.pop); GOAL.t += dt;
+  if (GOAL.t > 2.2) { if (GOAL.force) { GOAL.force = 0; for (const m of nets) { m.geometry.attributes.position.array.set(m.userData.rest); m.geometry.attributes.position.needsUpdate = true; } } return; }
+  const k = GOAL.force*Math.exp(-GOAL.t*2.4)*Math.cos(GOAL.t*11), wave = GOAL.force*.12*Math.exp(-GOAL.t*2)*Math.sin(GOAL.t*17);
+  nets.forEach((m, n) => {
+    const a = m.geometry.attributes.position, r = m.userData.rest, pin = m.userData.pin;
+    for (let i = 0; i < a.count; i++) {
+      const x = r[i*3], y = r[i*3+1], z = r[i*3+2], d2 = (x - GOAL.hit.x)**2 + (y - GOAL.hit.y)**2 + (z - GOAL.hit.z)**2, b = (k*Math.exp(-d2/.24) + wave*Math.sin(x*6 + y*5))*pin[i];
+      if (n === 0) a.setXYZ(i, x, y + b*.25, z + b); else if (n === 1) a.setXYZ(i, x, y + b, z); else a.setXYZ(i, x + (n === 2 ? -b : b), y, z);
+    }
+    a.needsUpdate = true;
+  });
+}
+const footYard = () => clamp(YARD, 1.45, 1.75);
+function placeGoal() {
+  axes(); const v = V().addScaledVector(right, 1).addScaledVector(away, .42).setY(0).normalize(); GOAL.gx = v.x; GOAL.gz = v.z; GOAL.d = footYard() + .95; GOAL.x = v.x*GOAL.d; GOAL.z = v.z*GOAL.d;
+  goal.position.set(GOAL.x, 0, GOAL.z); goal.rotation.y = Math.atan2(v.x, v.z); GOAL.on = true;
+}
+function bringFoot() {
+  placeGoal(); wear('foot'); ball.on = true; ball.wait = ball.in = false; ball.state = 'free'; ball.near = 0; ballMesh.visible = true; F.stage = 'return';
+  ball.p.set(0, FOOT_R, 0).addScaledVector(right, footYard() + 1.5).addScaledVector(away, -1.0); ball.p.y = FOOT_R; ball.v.set(0, 0, 0); ball.guide = 'wait';
+}
 const plane = new THREE.Plane(), grip = V(), hand = V(), handWas = V(), flick = V();
 function point(e) { const q = canvas.getBoundingClientRect(); ndc.set((e.clientX - q.left)/q.width*2 - 1, 1 - (e.clientY - q.top)/q.height*2); ray.setFromCamera(ndc, camera); }
-const onBall = e => { if (!ball.on) return false; point(e); return ray.ray.distanceSqToPoint(ball.p) < (BALL_R*(e.pointerType === 'mouse' ? 1.5 : 2.4))**2; };
-const keepIn = p => { const d = Math.hypot(p.x, p.z); if (d > YARD) { p.x *= YARD/d; p.z *= YARD/d; } p.y = clamp(p.y, BALL_R, 2.4); return p; };
+const onBall = e => { if (!ball.on) return false; point(e); return ray.ray.distanceSqToPoint(ball.p) < (ball.r*(ball.kind === 'foot' ? 1.08 : e.pointerType === 'mouse' ? 1.5 : 2.4))**2; };
+const keepIn = p => { const d = Math.hypot(p.x, p.z), Y = ball.kind === 'foot' ? footYard() : YARD; if (d > Y) { p.x *= Y/d; p.z *= Y/d; } p.y = clamp(p.y, ball.r, 2.4); return p; };
 let held = null, heldAt = 0;
 addEventListener('pointerdown', e => {                                  // first in line, so the ball wins over turning the camera
   if (e.target !== canvas || held !== null || !onBall(e)) return;
   held = e.pointerId; controls.enabled = false; e.stopPropagation(); canvas.setPointerCapture(e.pointerId); canvas.classList.add('drag');
   camera.getWorldDirection(tmp); tmp.y = 0; plane.setFromNormalAndCoplanarPoint(tmp.normalize(), ball.p);
   ray.ray.intersectPlane(plane, hand); grip.copy(ball.p).sub(hand); hand.copy(ball.p); handWas.copy(hand); flick.set(0, 0, 0); heldAt = performance.now();
-  ball.state = 'held'; ball.wait = false; ball.near = 0; say('');
+  ball.state = 'held'; ball.wait = ball.in = F.shot = false; ball.guide = ''; ball.near = 0; say('');
 }, true);
 addEventListener('pointermove', e => {
   if (e.pointerId !== held) return; e.stopPropagation(); point(e); lastMove = now;
@@ -1449,7 +1533,7 @@ const letGo = e => {
   if (e.pointerId !== held) return; held = null; controls.enabled = true; canvas.classList.remove('drag'); e.stopPropagation(); if (!ball.on) return;
   if (performance.now() - heldAt > 90) flick.set(0, 0, 0);               // held still before letting go: just a drop
   axes(); const lift = flick.y; ball.v.copy(flick).multiplyScalar(.8).addScaledVector(away, lift*.55); if (lift < 0) ball.v.y *= .35;
-  ball.v.clampLength(0, 6.2); ball.state = 'free'; ball.near = 0; begin('ball');
+  ball.v.clampLength(0, 6.2); ball.state = 'free'; ball.near = 0; begin(ball.kind);
 };
 addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true);
 
@@ -1499,7 +1583,7 @@ function head4(x, z, top, stop = .1) {
 function think(dt) {
   if (act.name !== 'ball') wantChomp = 0;
   act.t += dt; const t = act.t;
-  me.wantUp = me.wantV = me.wantTurn = me.wantDip = me.wantCurl = me.gaze = 0;
+  me.wantUp = me.wantV = me.wantTurn = me.wantDip = me.wantCurl = me.gaze = me.wantPerch = 0;
   me.wantRear = me.wantWave = 0;
   if (act.name === 'home') {
     const d = head4(0, 0, 2.6, .06);
@@ -1530,6 +1614,7 @@ function think(dt) {
     if (d < .85) act.step += dt*3.4;
     if (t > 11) begin('home');
   } else if (act.name === 'ball') play(dt);
+  else if (act.name === 'foot') foot(dt);
 }
 // where the mouth is when it stands with its head up, and when it bows to the floor: height, and how far in front of it
 const UP = { y: 1.16, z: .90 }, LOW = { y: .13, z: 1.0 };
@@ -1592,6 +1677,92 @@ function play(dt) {
   const near = me.dip > .5 ? .125 + .15*ss(5, 8, ball.near) : .18;                         // it has to be at the open mouth, nothing pulls it there
   if (act.t > .12 && chomp > .7 && gap < near) caught();
 }
+/* ------------------------------------------------------------------ football: paws on the ball, chase, a pass with the nose, a hard kick */
+const F = { stage: 'return', t: 0, leg: 1, kick: 9, shot: false }, PERCH = .56, noseW = V(), aimG = V();
+const go2 = stage => { F.stage = stage; F.t = 0; };
+function foot(dt) {
+  F.t += dt; F.kick += dt; me.wantUp = 1; ball.near += dt; wantChomp = 0;
+  const bx = ball.p.x - me.x, bz = ball.p.z - me.z, d = Math.hypot(bx, bz), e = wrap(Math.atan2(bx, bz) - me.h), speed = Math.hypot(ball.v.x, ball.v.z);
+  const look2 = () => { me.gaze = 1; me.gazeX = clamp(e, -.95, .95); me.gazeY = Math.atan2(ball.p.y - 1.35, Math.max(d - .4, .4)); };
+  // from the ball toward the middle of the goal
+  aimG.set(GOAL.x + GOAL.gx*.12 - ball.p.x, 0, GOAL.z + GOAL.gz*.12 - ball.p.z); const far = aimG.length(); aimG.divideScalar(far || 1); const hg = Math.atan2(aimG.x, aimG.z), eg = wrap(hg - me.h);
+  if (ball.state === 'held') { F.stage = 'held'; look2(); excite = Math.max(excite, .9); me.wantTurn = clamp(e*5, -5, 5); if (d < 1.25) me.wantV = -1.1; return; }
+  if (F.stage === 'held') go2('chase');
+  if (ball.in && !['goal', 'return', 'perch'].includes(F.stage)) { go2('goal'); joy = 0; hop = 9; say('Goal!'); for (let i = 0; i < 9; i++) setTimeout(heart, 150 + i*130); }
+  if (F.stage === 'perch') {                                             // proud, both front paws on the ball
+    me.wantPerch = 1; excite = Math.max(excite, .35); me.wantTurn = -wrap(me.h)*3; return;
+  }
+  if (F.stage === 'return') {                                            // home first; then the ball rolls round to its paws
+    if (ball.guide !== 'front' && ball.guide !== 'there') { const r = Math.hypot(me.x, me.z); if (r > .12 && !act.step) { head4(0, 0, 3, .06); return; } act.step = 1; me.wantTurn = clamp(wrap(-me.h)*6, -5, 5); look2(); me.gazeX = clamp(e, -.95, .95); if (Math.abs(wrap(me.h)) < .08 && me.up > .9) ball.guide = 'front'; return; }
+    look2(); me.wantTurn = -wrap(me.h)*4; if (ball.guide === 'there') { ball.wait = true; go2('perch'); act.step = 0; say('Grab the football and throw it'); }
+    return;
+  }
+  excite = Math.max(excite, .8);
+  if (F.stage === 'chase') {
+    // round to the far side of the ball, so that ball and goal are both straight ahead
+    look2(); const ax = me.x - ball.p.x, az = me.z - ball.p.z, along = ax*aimG.x + az*aimG.z, lat = ax*aimG.z - az*aimG.x, s = lat < 0 ? -1 : 1, still = speed < .45 && ball.p.y < FOOT_R + .04;
+    if (along > -.55 && Math.abs(lat) < 1.2) { head4(ball.p.x + aimG.z*s*1.35 - aimG.x*(along > .2 ? 0 : 1), ball.p.z - aimG.x*s*1.35 - aimG.z*(along > .2 ? 0 : 1), 3.4, 0); return; }
+    const near = head4(ball.p.x - aimG.x*2.0, ball.p.z - aimG.z*2.0, 3.6, .05);
+    if (near < .42) { me.wantTurn = clamp(eg*7, -6, 6); me.wantV *= .6; if (still && Math.abs(eg) < .16) go2('nose'); }
+  } else if (F.stage === 'nose') {
+    // head down and push it a little way forward
+    look2(); me.gazeX = 0; me.wantTurn = clamp(e*6, -4, 4); me.wantDip = ss(2.2, 1.85, d)*.62; me.wantV = me.dip > .42 || d > 1.85 ? 1.5 : .35;
+    head.localToWorld(noseW.copy(noseAt).setZ(noseAt.z + .09)); const gap = noseW.distanceTo(ball.p) - FOOT_R;
+    if (gap < .025 || d < 1.32) { const roll = clamp(far - 1.2, .16, .6); ball.v.set(aimG.x*roll*FRIC, .35, aimG.z*roll*FRIC); go2('pass'); }
+    if (F.t > 3 || Math.abs(eg) > .7) go2('chase');
+  } else if (F.stage === 'pass') {
+    look2(); me.wantDip = F.t < .10 ? .5 : 0; me.wantV = F.t < .12 ? .9 : 0; me.wantTurn = clamp(eg*6, -4, 4); if (F.t > .55) go2('run');
+  } else if (F.stage === 'run') {
+    look2(); me.wantTurn = clamp(e*7, -5, 5); me.wantV = 3.6*clamp(Math.cos(e)*1.4 - .3, .1, 1);
+    if (d < 1.24 && Math.abs(e) < .5) { F.leg = lateral() > 0 ? 1 : 0; F.kick = 0; go2('kick'); }
+    if (F.t > 3) go2('chase');
+  } else if (F.stage === 'kick') {
+    look2(); me.wantTurn = clamp(e*5, -3, 3); me.wantV = F.t < .2 ? 1.7 : 0;
+    if (F.t > .20) {
+      // the paw meets the ball: low, hard and straight for the net
+      const t = Math.max(.12, far/5.6), side = Math.sin(now*7)*.38, y = .78 + .16*Math.sin(now*5); ball.v.set(aimG.x*far/t + aimG.z*side/t*.8, (y - ball.p.y)/t + G*t/2, aimG.z*far/t - aimG.x*side/t*.8); F.shot = true; go2('watch');
+    }
+  } else if (F.stage === 'watch') {
+    look2(); me.gazeX = 0; if (F.t > 1.6) { F.shot = false; go2('chase'); }
+  } else if (F.stage === 'goal') {
+    F.shot = false; me.gaze = 0; if (hop > .72 && F.t < 1.5) { hop = 0; me.leap = .30; }
+    if (F.t > 1.5 && F.t < 2.6) me.wantTurn = 6.2;                       // a lap of honour on the spot
+    if (F.t > 2.8) { go2('return'); act.step = 0; ball.guide = 'wait'; say(''); }
+  }
+}
+const lateral = () => (ball.p.x - me.x)*Math.cos(me.h) - (ball.p.z - me.z)*Math.sin(me.h);
+const FRIC = 1.5;
+/* where the football may go: a soft fence, the frame of the goal, and the net inside it */
+function pitch(dt) {
+  const p = ball.p, v = ball.v, R = FOOT_R, { gx, gz, w, h, d } = GOAL; let a = p.x*gx + p.z*gz - d, l = p.x*gz - p.z*gx, va = v.x*gx + v.z*gz, vl = v.x*gz - v.z*gx;
+  const put = () => { p.x = gx*(a + d) + gz*l; p.z = gz*(a + d) - gx*l; v.x = gx*va + gz*vl; v.z = gz*va - gx*vl; };
+  if (ball.in) {
+    const hit = (f, x, y, z) => { if (f > .5) { GOAL.hit.set(x, y, z); GOAL.force = Math.min(.42, f*.075); GOAL.t = 0; } };
+    const back = netDeep(p.y) - R; if (a > back) { hit(va, l, p.y, netDeep(p.y)); a = back; if (va > 0) va *= -.16; vl *= .5; v.y *= .5; }
+    const s = w/2 - R; if (Math.abs(l) > s) { l = Math.sign(l)*s; if (vl*l > 0) vl *= -.2; }
+    if (p.y > h - R) { p.y = h - R; if (v.y > 0) v.y *= -.2; }
+    if (a < R*.6) { a = R*.6; if (va < 0) va = 0; }                       // it stays in the goal
+    va *= Math.exp(-dt*1.5); vl *= Math.exp(-dt*1.5); put(); return;
+  }
+  const mouth = Math.abs(l) < w/2 - R*.8 && p.y < h - R*.6;
+  if (a > -R && va > 0) { if (!mouth) { a = -R; va *= -.5; put(); } else if (a > 0) { ball.in = true; return; } }
+  const D = Math.hypot(p.x, p.z), Y = footYard(), aim = va > .3 && a < 0 && Math.abs(l + vl*(-a/va)) < w/2 - R*.8;
+  if (D > Y && !aim) { const nx = p.x/D, nz = p.z/D, k = v.x*nx + v.z*nz; if (k > 0) { v.x -= nx*k*1.5; v.z -= nz*k*1.5; } v.x -= nx*(D - Y)*14*dt; v.z -= nz*(D - Y)*14*dt; }
+}
+/* the ball finds its own way back: out of the net, round the puppy's side, and up to its paws */
+function guided(dt) {
+  if (ball.guide === 'wait') return;
+  const s = Math.sin(me.h), c = Math.cos(me.h), side = lateral() < 0 ? -1 : 1, fwd = (ball.p.x - me.x)*s + (ball.p.z - me.z)*c, lx = lateral(); let tx = 0, tz = PERCH + .32;
+  if (fwd < .62 && Math.abs(lx) > .06) { tx = side*1.25; tz = .95; }
+  const gx = me.x + tx*c + tz*s - ball.p.x, gz = me.z - tx*s + tz*c - ball.p.z, d = Math.hypot(gx, gz), v = Math.min(2.4, d*3.2 + .12), k = 1 - Math.exp(-dt*7);
+  ball.v.x += (gx/(d || 1)*v - ball.v.x)*k; ball.v.z += (gz/(d || 1)*v - ball.v.z)*k; ball.v.y = 0; ball.p.y = ease(ball.p.y, FOOT_R, 12, dt); ball.p.x += ball.v.x*dt; ball.p.z += ball.v.z*dt; ball.in = false;
+  if (ball.guide === 'front' && tx === 0 && d < .05) { ball.guide = 'there'; }
+}
+/* under its paws the ball rocks a little */
+function perched(dt) {
+  const s = Math.sin(me.h), c = Math.cos(me.h), z = lerp(PERCH + .32, PERCH, ss(.35, .95, me.perch)) + Math.sin(now*1.6)*.014*amp, k = 1 - Math.exp(-dt*10), x0 = ball.p.x, z0 = ball.p.z;
+  ball.p.x += (me.x + z*s - ball.p.x)*k; ball.p.z += (me.z + z*c - ball.p.z)*k; ball.p.y = FOOT_R; ball.v.set((ball.p.x - x0)/dt, 0, (ball.p.z - z0)/dt);
+}
 /* the puppy is solid: the same shapes its skin was wrapped round, each in the frame of the part it belongs to */
 const legShape = L => {
   const P = L.pivot, at = (x, y, z) => [x - P.x, y - P.y, z - P.z], s = L.s, X = L.hind ? s*.385 : s*.175, Y = s*.205;
@@ -1610,50 +1781,55 @@ const solids = [
 ].map(s => ({ ...s, was: new THREE.Matrix4(), seen: false }));
 const local = V(), norm = V(), rel = V(), skinV = V();
 function bump(dt, most) {
-  if (Math.hypot(ball.p.x - me.x, ball.p.z - me.z) > 1.7) return;
-  for (const s of solids) {
-    s.o.worldToLocal(local.copy(ball.p)); const d = s.f(local) - s.pad - BALL_R;
-    if (s.o === head) {                                          // the open mouth is the one way in
+  if (Math.hypot(ball.p.x - me.x, ball.p.z - me.z) > 2) return;
+  for (const [n, s] of solids.entries()) {
+    if (ball.kind === 'foot' && (F.shot || F.stage === 'pass' || me.perch > .1 && (n === 2 || n === 3) || F.stage === 'kick' || (F.stage === 'nose' || F.stage === 'run') && (n === 0 || n === 2 || n === 3))) continue;      // nose and paws play the football themselves
+    s.o.worldToLocal(local.copy(ball.p)); const d = s.f(local) - s.pad - ball.r;
+    if (s.o === head && ball.kind === 'ball') {                                          // the open mouth is the one way in
       if (ball.loose) { if (d > 0) ball.loose = false; else continue; }
       if (d < 0 && chomp > .3 && local.z > BITE.z - .04 && Math.hypot(local.x, local.y - BITE.y) < .17 + .5*Math.max(0, local.z - BITE.z)) continue;
     }
     if (d >= 0) continue;
     norm.copy(gradient(s.f, local)).transformDirection(s.o.matrixWorld);
-    if (ball.p.y < BALL_R + .03 && norm.y < 0) { norm.y = 0; if (norm.lengthSq() < 1e-4) norm.set(Math.sin(me.h), 0, Math.cos(me.h)); norm.normalize(); }      // no way down: out to the side
+    if (ball.p.y < ball.r + .03 && norm.y < 0) { norm.y = 0; if (norm.lengthSq() < 1e-4) norm.set(Math.sin(me.h), 0, Math.cos(me.h)); norm.normalize(); }      // no way down: out to the side
     skinV.set(0, 0, 0); if (s.seen) skinV.copy(ball.p).sub(tmp2.copy(local).applyMatrix4(s.was)).divideScalar(Math.max(dt, .004)).clampLength(0, 2.5*Math.exp(-Math.max(0, ball.near - 1.5)*.6));          // a moving puppy knocks it on
-    ball.p.addScaledVector(norm, Math.min(-d, most)); if (ball.p.y < BALL_R) ball.p.y = BALL_R;
+    ball.p.addScaledVector(norm, Math.min(-d, most)); if (ball.p.y < ball.r) ball.p.y = ball.r;
     rel.copy(ball.v).sub(skinV); const k = rel.dot(norm);
     if (k < 0) { const hard = k < -.7; ball.v.addScaledVector(norm, -k*(hard ? 1 + .58*Math.exp(-Math.max(0, ball.near - 1)*.7) : 1)); if (hard) ball.v.addScaledVector(rel.addScaledVector(norm, -k), -.12); }   // fur takes some of the bounce
     if (norm.y > .6) { const c = Math.cos(me.h), q = Math.sin(me.h), side = (ball.p.x - me.x)*c - (ball.p.z - me.z)*q < 0 ? -1 : 1; ball.v.x += side*c*dt*6; ball.v.z -= side*q*dt*6; }                 // never comes to rest up there
   }
 }
 function moveBall(dt) {
-  roll(dt);
+  roll(dt); sway(dt);
   for (const s of solids) { s.was.copy(s.o.matrixWorld); s.seen = ball.on; }
 }
 function roll(dt) {
   if (!ball.on) return;
+  const mine = ball.kind === 'foot' && ball.state === 'free';
   if (ball.state === 'held') { tmp.copy(ball.p); ball.p.lerp(hand, 1 - Math.exp(-dt*30)); for (let i = 0; i < 3; i++) bump(dt, .5); ball.v.copy(ball.p).sub(tmp).divideScalar(dt); }
+  else if (mine && ball.wait) perched(dt);
+  else if (mine && ball.guide) guided(dt);
   else if (ball.state === 'free') {
     ball.v.y -= G*dt; const n = Math.max(1, Math.ceil(ball.v.length()*dt/.035));            // small steps, so a fast ball cannot skip through
     for (let i = 0; i < n; i++) { ball.p.addScaledVector(ball.v, dt/n); bump(dt, .06); }
-    if (ball.p.y < BALL_R) { ball.p.y = BALL_R; ball.v.y = ball.v.y < -.5 ? -ball.v.y*.62 : 0; ball.v.x *= .86; ball.v.z *= .86; }
-    if (ball.p.y < BALL_R + .01) { const f = Math.exp(-dt*.95); ball.v.x *= f; ball.v.z *= f; }
+    if (ball.p.y < ball.r) { ball.p.y = ball.r; ball.v.y = ball.v.y < -.5 ? -ball.v.y*.62 : 0; if (!mine || ball.v.y) { ball.v.x *= .86; ball.v.z *= .86; } }
+    if (ball.p.y < ball.r + .01) { const f = Math.exp(-dt*(ball.kind === 'foot' ? FRIC : .95)); ball.v.x *= f; ball.v.z *= f; }
     const d = Math.hypot(ball.p.x, ball.p.z);                             // a soft fence keeps it in view
-    if (d > YARD) { const nx = ball.p.x/d, nz = ball.p.z/d, k = ball.v.x*nx + ball.v.z*nz; ball.p.x = nx*YARD; ball.p.z = nz*YARD; if (k > 0) { ball.v.x -= nx*k*1.55; ball.v.z -= nz*k*1.55; } }
+    if (mine) pitch(dt);
+    else if (d > YARD) { const nx = ball.p.x/d, nz = ball.p.z/d, k = ball.v.x*nx + ball.v.z*nz; ball.p.x = nx*YARD; ball.p.z = nz*YARD; if (k > 0) { ball.v.x -= nx*k*1.55; ball.v.z -= nz*k*1.55; } }
   } else {
     ball.slip.multiplyScalar(Math.exp(-dt*20)); ball.p.copy(bite).add(ball.slip);          // settles between the teeth as they close
     ballMesh.quaternion.copy(head.getWorldQuaternion(tq)).multiply(ball.turn);
   }
-  if (ball.state !== 'mouth') { tmp.set(ball.v.z, 0, -ball.v.x); const w = tmp.length(); if (w > .01) ballMesh.rotateOnWorldAxis(tmp.divideScalar(w), w*dt/BALL_R); }
-  ballMesh.position.copy(ball.p); ground.material.uniforms.uBall.value.set(ball.p.x, ball.p.y, ball.p.z, BALL_R);
+  if (ball.state !== 'mouth') { tmp.set(ball.v.z, 0, -ball.v.x); const w = tmp.length(); if (w > .01) ballMesh.rotateOnWorldAxis(tmp.divideScalar(w), w*dt/ball.r); }
+  ballMesh.position.copy(ball.p); ground.material.uniforms.uBall.value.set(ball.p.x, ball.p.y, ball.p.z, ball.r);
 }
 /* the camera gives it room to run, and keeps whatever angle you turned it to */
 const sph3 = new THREE.Spherical();
 function follow(dt) {
-  const roam = act.name === 'ball' ? 1 : act.name === 'run' ? .85 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
+  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 1.75 + .55*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
   const zoom = ease(cam.zoom, 1 + .62*roam, 2.2, dt), lift = ease(cam.lift, .17*roam, 2.2, dt), far = Math.min(1, roam*1.2);
-  const x = ease(cam.x, me.x*.45*far, 2.5, dt), z = ease(cam.z, me.z*.45*far, 2.5, dt);
+  const x = ease(cam.x, me.x*.45*far + GOAL.x*.40*GOAL.pop, 2.5, dt), z = ease(cam.z, me.z*.45*far + GOAL.z*.40*GOAL.pop, 2.5, dt);
   tmp.copy(camera.position).sub(controls.target); sph3.setFromVector3(tmp); sph3.radius *= zoom/cam.zoom; sph3.phi = clamp(sph3.phi - (lift - cam.lift), .75, 1.53);
   controls.target.x += x - cam.x; controls.target.z += z - cam.z; camera.position.copy(controls.target).add(tmp.setFromSpherical(sph3));
   Object.assign(cam, { zoom, lift, x, z }); controls.minDistance = cam.base*zoom*.6; controls.maxDistance = cam.base*zoom*1.4;
@@ -1668,7 +1844,7 @@ function tick(dt) {
   me.up = clamp(me.up + clamp((me.wantUp ? 1.02 : -.02) - me.up, -dt*2.6, dt*3.6));
   const up = ss(0, 1, me.up), go = ss(.55, .95, me.up);
   me.v = ease(me.v, me.wantV*go, me.wantV > me.v ? 4.5 : 8, dt); me.turn = ease(me.turn, me.wantTurn*Math.max(go, act.name === 'pet' || act.name === 'ball' && ball.wait ? .4 : act.name === 'hi' ? 1 : 0), 12, dt);
-  me.rear = ease(me.rear, me.wantRear, 3.6, dt); me.wave = ease(me.wave, me.wantWave, 4, dt); me.face = ease(me.face, act.name === 'hi' ? 1 : 0, 5, dt); me.wavePhase = me.wave > .02 ? me.wavePhase + dt*3.7 : 0;
+  me.rear = ease(me.rear, me.wantRear, 3.6, dt); me.perch = ease(me.perch, me.wantPerch, me.wantPerch ? 5 : 9, dt); me.wave = ease(me.wave, me.wantWave, 4, dt); me.face = ease(me.face, act.name === 'hi' ? 1 : 0, 5, dt); me.wavePhase = me.wave > .02 ? me.wavePhase + dt*3.7 : 0;
   me.h = wrap(me.h + me.turn*dt); me.x += Math.sin(me.h)*me.v*dt; me.z += Math.cos(me.h)*me.v*dt;
   me.dip = ease(me.dip, me.wantDip, 11, dt); me.curl = ease(me.curl, me.wantCurl || clamp(me.turn*.05, -.3, .3)*up, 7, dt);
   const speed = Math.abs(me.v), stride = Math.max(ss(0, 1.5, speed), up*clamp(Math.abs(me.turn)*.09, 0, .4)), gallop = ss(1.9, 3, speed);
@@ -1685,7 +1861,7 @@ function tick(dt) {
   if (hop < .7) {
     const t = hop/.7;
     if (t < .2) sq = -Math.sin(t/.2*Math.PI)*.07;
-    else if (t < .7) { const u = (t - .2)/.5; y = Math.sin(u*Math.PI)*(act.name === 'ball' ? me.leap : .24); sq = Math.sin(u*Math.PI)*.05; }
+    else if (t < .7) { const u = (t - .2)/.5; y = Math.sin(u*Math.PI)*(act.name === 'ball' || act.name === 'foot' ? me.leap : .24); sq = Math.sin(u*Math.PI)*.05; }
     else sq = -Math.sin((t - .7)/.3*Math.PI)*.08;
   }
   const party = act.name === 'pet' ? ss(0, 1.2, joy) : 0, jig = party*ss(.6, 1, act.t);
@@ -1701,12 +1877,13 @@ function tick(dt) {
   // trunk: pitches with the gallop, bows to reach the floor, sits up on its haunches to wave; the tail wags on its own
   const pitch = (Math.sin(g1 + 1.1)*.12*gallop*stride + me.dip*.36 + clamp(me.wantV - me.v, -2, 2)*-.03*up);
   bodyG.scale.set(1 - sq*.6 + breath, 1 + sq + breath*.6, 1 - sq*.6 + breath); legsG.scale.copy(bodyG.scale);
-  bodyG.rotation.set(pitch - me.rear*.50, Math.sin(now*6)*.035*jig*amp, -me.turn*speed*.012);
+  const kick = F.kick < .62 ? ss(0, .1, F.kick)*ss(.62, .36, F.kick) : 0;
+  bodyG.rotation.set(pitch - me.rear*.50 - me.perch*.72 - kick*.12, Math.sin(now*6)*.035*jig*amp, -me.turn*speed*.012);
   bodyG.position.set(0, 0, 0); tmp.set(0, lerp(.55, .30, me.rear), -.42); tmp2.copy(tmp).applyEuler(bodyG.rotation).sub(tmp); bodyG.position.copy(tmp2).negate(); bodyG.updateMatrix();
   for (const m of [torso, ...legs.flatMap(L => L.furs)]) { const u = m.material.uniforms; u.uMorph.value = m === torso ? up : m.userData.leg.morph; }
   torso.material.uniforms.uCurl.value = me.curl;
   collar.position.lerpVectors(COLLAR[0], COLLAR[1], up); collar.rotation.x = lerp(.35, .52, up) + me.rear*.10;
-  tail.position.set(me.curl*.42, lerp(.4, .74, up), lerp(-.68, -.70, up)); tail.rotation.set(lerp(-1.4, -.72, up) + excite*.12*up + me.rear*.62, -me.curl*1.1, 0); tail.position.y += me.rear*.16;
+  tail.position.set(me.curl*.42, lerp(.4, .74, up), lerp(-.68, -.70, up)); tail.rotation.set(lerp(-1.4, -.72, up) + excite*.12*up + me.rear*.62, -me.curl*1.1, 0); tail.position.y += me.rear*.16; tail.rotation.x += me.perch*.62; tail.position.y += me.perch*.10;
 
   // legs
   const wave = ss(0, 1, me.wave), sway = Math.sin(me.wavePhase);
@@ -1725,6 +1902,10 @@ function tick(dt) {
       L.morph = Math.max(up, ss(0, .7, me.rear)); L.rx = lerp(L.rx, -.95, me.rear); L.rz = -L.s*.10*me.rear;
       L.bendA = lerp(L.bendA, .10, me.rear); L.bendB = lerp(L.bendB, .85, me.rear);
     }
+    if (kick && front && i === F.leg) {                          // draws the paw back, then swings it through the ball
+      const back = ss(0, .13, F.kick)*ss(.24, .15, F.kick), through = ss(.14, .22, F.kick)*ss(.62, .34, F.kick);
+      L.rx = lerp(L.rx, .85*back - 1.25*through, Math.max(back, through)); L.bendA = lerp(L.bendA, .9*back, Math.max(back, through)); L.bendB = lerp(L.bendB, -.25*through, Math.max(back, through)); L.rz = -L.s*.16*through; L.dy += .05*Math.max(back, through);
+    }
     if (front && i === 0 && wave) {                              // the raised paw
       L.rx = lerp(L.rx, -2.45, wave); L.rz = lerp(L.rz, .62 + sway*.085, wave);
       L.bendA = lerp(L.bendA, -.06, wave); L.bendB = lerp(L.bendB, .10, wave); L.dy += .09*wave; L.dx = -.055*wave; L.dz = .035*wave;
@@ -1732,6 +1913,12 @@ function tick(dt) {
     // the hip or shoulder rides on the trunk, the paw stays on the floor
     tmp.copy(p).applyMatrix4(bodyG.matrix); const zc = Math.min(p.z + .05, 0), side = me.curl*zc*zc;
     L.root.position.set(lerp(p.x, tmp.x, up) + side + L.dx, lerp(p.y, tmp.y, front ? me.rear : 0) + L.dy, lerp(p.z, tmp.z, Math.max(up, front ? me.rear : 0)) + L.dz); L.root.rotation.set(L.rx, L.hind ? -Math.atan(2*me.curl*-zc) : 0, L.rz);
+    if (front && me.perch > .002) {                              // front paws up on the football
+      const c = Math.cos(me.h), q = Math.sin(me.h), dx = ball.p.x - me.x, dz = ball.p.z - me.z, X = L.s*.13, lean = .36, S = L.root.position;
+      const tx = dx*c - dz*q + X, up2 = Math.sqrt(FOOT_R**2 - X*X) + .150, ey = ball.p.y + up2*Math.cos(lean) - S.y, ez = dx*q + dz*c - up2*Math.sin(lean) - .04 - S.z, k = me.perch, stretch = Math.hypot(ey, ez) - .45;
+      const rx = -Math.atan2(ez, -ey); L.rx = lerp(L.rx, rx, k); L.rz = lerp(L.rz, Math.atan2(tx - S.x - (L.knee.x - p.x), .6), k); L.bendA = lerp(L.bendA, 0, k); L.bendB = lerp(L.bendB, -rx - lean + .08, k);
+      S.y += ey/(stretch + .45)*stretch*k; S.z += ez/(stretch + .45)*stretch*k; L.root.rotation.set(L.rx, L.root.rotation.y, L.rz); L.reach = stretch;
+    }
     if (i === 0) {                                               // where the shoulder is, and which way it reaches, as the trunk sees it
       const u = torso.material.uniforms, dir = u.uReach.value.set(0, -1, 0).applyEuler(L.root.rotation).applyQuaternion(tq.setFromEuler(bodyG.rotation).invert());
       tmp2.copy(L.root.position).applyMatrix4(tm.copy(bodyG.matrix).invert()).addScaledVector(dir, .10); tmp2.y -= .03;
@@ -1778,7 +1965,7 @@ function tick(dt) {
 
   // mouth: closed at rest. fun opens it into a pant, which carries on, slows down and settles shut
   const carry = ball.on && ball.state === 'mouth';
-  if (joy > 0 || act.name === 'hi' || act.name === 'round' && act.t > .5 || act.name === 'run' && act.t > 1 || act.name === 'ball' && !ball.wait) {
+  if (joy > 0 || act.name === 'hi' || act.name === 'round' && act.t > .5 || act.name === 'run' && act.t > 1 || (act.name === 'ball' || act.name === 'foot') && !ball.wait) {
     const was = bursts && puff > 0; bursts = act.name !== 'hi'; puff = bursts ? 4 : PUFF;
     if (bursts && !was) { burst = true; burstT = 1.2 + Math.random()*.8; }
   }
