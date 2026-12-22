@@ -1339,7 +1339,7 @@ function pet(big = true) {
 /* ------------------------------------------------------------------ what the puppy is doing */
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const act = { name: 'idle', t: 0, next: null, step: 0 };
-const me = { x: 0, z: 0, h: 0, v: 0, turn: 0, up: 0, gait: 0, dip: 0, curl: 0, wantUp: 0, wantV: 0, wantTurn: 0, wantDip: 0, wantCurl: 0, gazeX: 0, gazeY: 0, gaze: 0 };
+const me = { x: 0, z: 0, h: 0, v: 0, turn: 0, up: 0, gait: 0, dip: 0, curl: 0, wantUp: 0, wantV: 0, wantTurn: 0, wantDip: 0, wantCurl: 0, rear: 0, wantRear: 0, wave: 0, wantWave: 0, wavePhase: 0, face: 0, gazeX: 0, gazeY: 0, gaze: 0 };
 const cam = { zoom: 1, lift: 0, x: 0, z: 0, base: 6.1 };
 let patAge = 9, chosen = null;
 const buttons = [...document.querySelectorAll('#moves button')];
@@ -1458,12 +1458,17 @@ function head4(x, z, top, stop = .1) {
 function think(dt) {
   act.t += dt; const t = act.t;
   me.wantUp = me.wantV = me.wantTurn = me.wantDip = me.wantCurl = me.gaze = 0;
+  me.wantRear = me.wantWave = 0;
   if (act.name === 'home') {
     const d = head4(0, 0, 2.6, .06);
     if (d < .14 || act.step) { act.step = 1; me.wantV = 0; const e = wrap(-me.h); me.wantTurn = clamp(e*6, -5, 5);
       if (Math.abs(e) < .07) { const n = act.next; begin(n || 'idle'); if (n) show(n); if (n === 'pet') pet(); } }
   } else if (act.name === 'hi') {
-    if (t > 4.3) begin('idle');
+    // turns to you, sits up on its back legs, waves without hurry, and settles down again
+    const you = controls.getAzimuthalAngle(), up = t < 6.3;
+    me.wantTurn = clamp(wrap((up ? you*.86 : 0) - me.h)*4.5, -2.6, 2.6);
+    me.wantRear = up ? 1 : 0; me.wantWave = t > .9 && t < 5.7 ? 1 : 0;
+    if (t > 7.6) begin('idle');
   } else if (act.name === 'pet') {
     // hop, tippy-taps, then up on its feet bouncing about, and slowly back down
     if (joy > 1.4 && t > 1.7) { me.wantUp = 1; const u = t % 5.5; me.wantTurn = u > 3.6 && u < 4.75 ? 6.2 : clamp(wrap(Math.sin(t*2.6)*.38 - me.h)*7, -6, 6); }   // now and then a full happy twirl
@@ -1542,7 +1547,8 @@ function tick(dt) {
   // legs under it first, then off it goes
   me.up = clamp(me.up + clamp((me.wantUp ? 1.02 : -.02) - me.up, -dt*2.6, dt*3.6));
   const up = ss(0, 1, me.up), go = ss(.55, .95, me.up);
-  me.v = ease(me.v, me.wantV*go, me.wantV > me.v ? 4.5 : 8, dt); me.turn = ease(me.turn, me.wantTurn*Math.max(go, act.name === 'pet' || act.name === 'ball' && ball.wait ? .4 : 0), 12, dt);
+  me.v = ease(me.v, me.wantV*go, me.wantV > me.v ? 4.5 : 8, dt); me.turn = ease(me.turn, me.wantTurn*Math.max(go, act.name === 'pet' || act.name === 'ball' && ball.wait ? .4 : act.name === 'hi' ? 1 : 0), 12, dt);
+  me.rear = ease(me.rear, me.wantRear, 3.6, dt); me.wave = ease(me.wave, me.wantWave, 4, dt); me.face = ease(me.face, act.name === 'hi' ? 1 : 0, 5, dt); me.wavePhase = me.wave > .02 ? me.wavePhase + dt*3.7 : 0;
   me.h = wrap(me.h + me.turn*dt); me.x += Math.sin(me.h)*me.v*dt; me.z += Math.cos(me.h)*me.v*dt;
   me.dip = ease(me.dip, me.wantDip, 11, dt); me.curl = ease(me.curl, me.wantCurl || clamp(me.turn*.05, -.3, .3)*up, 7, dt);
   const speed = Math.abs(me.v), stride = Math.max(ss(0, 1.5, speed), up*clamp(Math.abs(me.turn)*.09, 0, .4)), gallop = ss(1.9, 3, speed);
@@ -1571,20 +1577,19 @@ function tick(dt) {
 
   const thrill = joy > 0 || act.name === 'round' || act.name === 'hi' ? 1 : 0;
   excite += (Math.max(thrill, act.name === 'run' ? .45 : 0) - excite)*(1 - Math.exp(-dt*(thrill ? 10 : .55)));       // the joy takes its time to fade
-  const beat = Math.sin(tailPhase);
 
-  // trunk: pitches with the gallop, bows to reach the floor, swings its rump against the tail
+  // trunk: pitches with the gallop, bows to reach the floor, sits up on its haunches to wave; the tail wags on its own
   const pitch = (Math.sin(g1 + 1.1)*.12*gallop*stride + me.dip*.36 + clamp(me.wantV - me.v, -2, 2)*-.03*up);
   bodyG.scale.set(1 - sq*.6 + breath, 1 + sq + breath*.6, 1 - sq*.6 + breath); legsG.scale.copy(bodyG.scale);
-  bodyG.rotation.set(pitch, beat*(.03 + .05*jig)*excite*amp + Math.sin(now*9)*.05*jig*amp, -beat*(.016 + .03*jig)*excite*amp - me.turn*speed*.012);
-  bodyG.position.set(0, 0, 0); tmp.set(0, .55, -.42); tmp2.copy(tmp).applyEuler(bodyG.rotation).sub(tmp); bodyG.position.copy(tmp2).negate().multiplyScalar(up); bodyG.updateMatrix();
+  bodyG.rotation.set(pitch - me.rear*.50, Math.sin(now*6)*.035*jig*amp, -me.turn*speed*.012);
+  bodyG.position.set(0, 0, 0); tmp.set(0, lerp(.55, .30, me.rear), -.42); tmp2.copy(tmp).applyEuler(bodyG.rotation).sub(tmp); bodyG.position.copy(tmp2).negate(); bodyG.updateMatrix();
   for (const m of [torso, ...legs.flatMap(L => L.furs)]) { const u = m.material.uniforms; u.uMorph.value = m === torso ? up : m.userData.leg.morph; }
   torso.material.uniforms.uCurl.value = me.curl;
-  collar.position.lerpVectors(COLLAR[0], COLLAR[1], up); collar.rotation.x = lerp(.35, .52, up);
-  tail.position.set(me.curl*.42, lerp(.4, .74, up), lerp(-.68, -.70, up)); tail.rotation.set(lerp(-1.4, -.72, up) + excite*.12*up, -me.curl*1.1, 0);
+  collar.position.lerpVectors(COLLAR[0], COLLAR[1], up); collar.rotation.x = lerp(.35, .52, up) + me.rear*.10;
+  tail.position.set(me.curl*.42, lerp(.4, .74, up), lerp(-.68, -.70, up)); tail.rotation.set(lerp(-1.4, -.72, up) + excite*.12*up + me.rear*.62, -me.curl*1.1, 0); tail.position.y += me.rear*.16;
 
   // legs
-  const wave = act.name === 'hi' ? ss(.1, .65, act.t)*ss(4.1, 3.5, act.t) : 0;
+  const wave = ss(0, 1, me.wave), sway = Math.sin(me.wavePhase);
   legs.forEach((L, i) => {
     const front = !L.hind, p = L.pivot;
     let ph = g1 + (front ? (i ? lerp(Math.PI, .75, gallop) : 0) : (i === 2 ? lerp(Math.PI, Math.PI - .2, gallop) : lerp(0, Math.PI + .5, gallop)));
@@ -1596,13 +1601,17 @@ function tick(dt) {
     if (front || up > .5) { L.rx -= tap*(front ? .30 : .16); L.dy += tap*.055; L.bendA += tap*.5*up; }
     // reaching forward in a bow
     if (front) { L.rx -= me.dip*.55; L.bendA += me.dip*.25; }
+    if (front && me.rear > .002) {                               // paws off the floor, folded in front of the chest
+      L.morph = Math.max(up, ss(0, .7, me.rear)); L.rx = lerp(L.rx, -.95, me.rear); L.rz = -L.s*.10*me.rear;
+      L.bendA = lerp(L.bendA, .10, me.rear); L.bendB = lerp(L.bendB, .85, me.rear);
+    }
     if (front && i === 0 && wave) {                              // the raised paw
-      L.morph = Math.max(up, ss(0, .6, wave)); L.rx = lerp(L.rx, -1.62, wave); L.rz = lerp(0, .90 + Math.sin(act.t*10.5)*.26, wave);
-      L.bendA = lerp(L.bendA, -.95, wave); L.bendB = lerp(L.bendB, .30 + Math.sin(act.t*10.5 + .8)*.14, wave); L.dy += .13*wave; L.dx = -.17*wave; L.dz = .07*wave;
+      L.rx = lerp(L.rx, -1.98, wave); L.rz = lerp(L.rz, .78 + sway*.32, wave);
+      L.bendA = lerp(L.bendA, -.80, wave); L.bendB = lerp(L.bendB, .24, wave); L.dy += .10*wave; L.dx = -.17*wave; L.dz = .10*wave;
     } else L.dx = L.dz = 0;
     // the hip or shoulder rides on the trunk, the paw stays on the floor
     tmp.copy(p).applyMatrix4(bodyG.matrix); const zc = Math.min(p.z + .05, 0), side = me.curl*zc*zc;
-    L.root.position.set(lerp(p.x, tmp.x, up) + side + L.dx, p.y + L.dy, lerp(p.z, tmp.z, up) + L.dz); L.root.rotation.set(L.rx, L.hind ? -Math.atan(2*me.curl*-zc) : 0, L.rz);
+    L.root.position.set(lerp(p.x, tmp.x, up) + side + L.dx, lerp(p.y, tmp.y, front ? me.rear : 0) + L.dy, lerp(p.z, tmp.z, Math.max(up, front ? me.rear : 0)) + L.dz); L.root.rotation.set(L.rx, L.hind ? -Math.atan(2*me.curl*-zc) : 0, L.rz);
     L.kneeN.rotation.x = L.bendA; L.foot.rotation.x = L.bendB;
     for (const m of L.furs) { const u = m.material.uniforms; u.uMorph.value = L.morph; u.uBendA.value.set(L.knee.y, L.knee.z, L.bendA, .09); u.uBendB.value.set(L.ankle.y, L.ankle.z, L.bendB, .05); }
     for (const q of L.extras) q.m.position.lerpVectors(q.a, q.b, L.morph);
@@ -1611,15 +1620,16 @@ function tick(dt) {
   occ[1].p.set(0, lerp(.72, .66, up), lerp(.1, .06, up)); occ[2].p.set(0, lerp(.42, .66, up), lerp(-.36, -.40, up)); occ[1].r = lerp(.36, .32, up); occ[2].r = lerp(.4, .30, up);
 
   // head: turned to you, to the ball, or where it is going
-  neck.position.lerpVectors(NECK[0], NECK[1], up).applyMatrix4(bodyG.matrix); neck.position.y -= me.dip*.12; neck.position.z += me.dip*.05;
+  neck.position.lerpVectors(NECK[0], NECK[1], up).applyMatrix4(bodyG.matrix); neck.position.y += me.rear*.10 - me.dip*.12; neck.position.z += me.dip*.05;
   const az = wrap(controls.getAzimuthalAngle() - me.h), toYou = Math.abs(az) > 2.1 ? 0 : clamp(az*.92, -.95, .95), busy = ss(.3, 1.2, speed);
   let want = lerp(toYou, clamp(me.turn*.16, -.6, .6), busy), nodTo = -look.y*.2*(1 - busy) + .01 - happy*.1;
   if (act.name === 'round') { want = me.wantCurl ? Math.sign(me.wantCurl)*.95 : want; nodTo = .12; }
   if (me.gaze) { want = me.gazeX; nodTo = clamp(-me.gazeY*.8, -.5, .45); }
+  nodTo = lerp(nodTo, -Math.atan2(camera.position.y - 1.75, Math.hypot(camera.position.x - me.x, camera.position.z - me.z))*.8, me.face);   // eye to eye
   facing = ease(facing, want, busy || me.gaze ? 9 : 4, dt); nod = ease(nod, nodTo, 9, dt);
-  const tilt = (.09 + Math.sin(now*.8)*.035*amp)*(1 - busy)*(1 - me.gaze*.4) + (happy + jig*.6)*Math.sin(now*7)*.05*amp + wave*(.12 + Math.sin(act.t*5.2)*.05);
+  const tilt = (.09 + Math.sin(now*.8)*.035*amp)*(1 - busy)*(1 - me.gaze*.4) + (happy + jig*.6)*Math.sin(now*7)*.05*amp + wave*(.07 + sway*.025);
   neck.rotation.order = 'YXZ';
-  neck.rotation.set(lerp(nod, .78, me.dip) - Math.sin(g1 + .6)*.05*stride - pitch*.4*(1 - me.dip), (facing + look.x*.3*(1 - busy)*(1 - me.gaze))*(1 - me.dip*.6), (tilt - look.x*.06*(1 - me.gaze))*(1 - me.dip));
+  neck.rotation.set(lerp(nod, .78, me.dip) - Math.sin(g1 + .6)*.05*stride - pitch*.4*(1 - me.dip), (facing + look.x*.3*(1 - busy)*(1 - me.gaze)*(1 - me.face))*(1 - me.dip*.6), (tilt - look.x*.06*(1 - me.gaze)*(1 - me.face))*(1 - me.dip));
 
   // spring-driven ears and trailing fur
   const spin = wrap(neck.rotation.y + me.h - py), vyaw = clamp(spin/dt, -9, 9), vup = clamp((y - pr)/dt, -4, 4); py = neck.rotation.y + me.h; pr = y;
@@ -1670,7 +1680,7 @@ function tick(dt) {
   blink -= dt; if (blink < -.16) blink = Math.random() < .2 ? .12 : 1.8 + Math.random()*3;
   const lid = blink < 0 ? Math.abs(blink + .08)/.08 : 1;
   eyeU.uLid.value = Math.max(.02, lid*(1 - happy*.97)); eyeU.uGlad.value = happy;
-  eyeU.uLook.value.set(me.gaze ? 0 : look.x*.8*(1 - busy), me.gaze ? clamp(me.gazeY*.5, -.6, .6) : look.y*.7*(1 - busy));
+  eyeU.uLook.value.set(me.gaze ? 0 : look.x*.8*(1 - busy)*(1 - me.face), me.gaze ? clamp(me.gazeY*.5, -.6, .6) : look.y*.7*(1 - busy)*(1 - me.face));
 
   tu.uSwing.value.set(-Math.cos(tailPhase)*lerp(.05, .4, excite)*amp, 0, 0); // hair drags behind the swing
   for (const h of hearts) {
