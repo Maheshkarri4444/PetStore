@@ -400,10 +400,11 @@ const bodyG = new THREE.Group(); pup.add(bodyG);
 const legsG = new THREE.Group(); pup.add(legsG);
 const gloss = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: .35, clearcoat: 1, clearcoatRoughness: .15, ...o });
 
-/* ---- coat pattern of the body: one saddle patch over the back ---- */
+/* ---- coat pattern of the body: one saddle patch over the back, running up the nape into the brown of the head ---- */
 const saddle = p => {
   const w = wob(p.x*1.5, p.y*1.5, p.z*1.5)*.07;
-  return clamp(.5 + (.43 - Math.hypot(p.x*.55, (p.y - .74)*.95, p.z + .46) + w*1.4) / .07);
+  const back = .43 - Math.hypot(p.x*.55, (p.y - .74)*.95, p.z + .46), nape = .10 + .19*ss(.94, 1.12, p.y) - p.z - .8*Math.max(0, 1 - p.y);      // wider above the collar, for when the head turns
+  return clamp(.5 + (w*1.4 - smin(-back, -nape, .1)) / .07);
 };
 
 /* ---- body: upright chest at the front, back sloping down to the rump ---- */
@@ -424,9 +425,9 @@ bodyG.add(sculpt({
     const off = (p.y - COLLAR[1].y)*.86 + (p.z - COLLAR[1].z)*.5, band = Math.abs(off), front = ss(-.1, .2, p.z), above = ss(0, .06, off)*front, belly = ss(.55, .4, p.y);
     return { len: lerp(lerp(.03, lerp(.18, .13, above), ss(.032, .12, band)), lerp(.17, .20, belly), 1 - front), comb: [p.x*.9, lerp(-.75, .15, above), lerp(-.75, .1, front)] }; } },
   style: p => {
-    const bib = ss(.45, .85, p.y)*ss(.05, .35, p.z), off = p.y - 1.0 + (p.z - .12)*.36, band = Math.abs(off), above = ss(0, .06, off);
-    return { len: lerp(.03, lerp(.17 + .07*bib, .13, above), ss(.032, .12, band)),
-      comb: [p.x*.7, lerp(-.9, .15, above), p.z > 0 ? .1 : -.55], brown: saddle(p) };
+    const bib = ss(.45, .85, p.y)*ss(.05, .35, p.z), off = p.y - 1.0 + (p.z - .12)*.36, band = Math.abs(off), above = ss(0, .06, off), nape = above*ss(.12, -.08, p.z);      // at the nape the hair lies flat, up into the head
+    return { len: lerp(.03, lerp(.17 + .07*bib, lerp(.13, .075, nape), above), ss(.032, .12, band)),
+      comb: [p.x*.7*(1 - nape), lerp(-.9, lerp(.15, .95, nape), above), lerp(p.z > 0 ? .1 : -.55, .1, nape)], brown: saddle(p) };
   },
 }));
 
@@ -654,7 +655,7 @@ head.add(sculpt({
     const w = wob(p.x*1.6, p.y*1.6, p.z*1.6)*.02;
     // white stripe: slim and even on the bridge, opening smoothly up the forehead and down into the muzzle
     const calm = ss(.12, .42, nose), up = clamp((p.y + .07)/.55);
-    const blaze = ax - (.066 + .175*(up*up*(3 - 2*up))**.62*ss(-.6, .3, p.z)) + w*1.6*calm;
+    const blaze = ax - (.066 + .175*(up*up*(3 - 2*up))**.62*ss(-.6, .3, p.z)) + .13*ss(.12, -.32, p.y)*ss(-.1, -.35, p.z) + w*1.6*calm;     // and to a soft point at the nape
     const muz = Math.hypot(p.x/.31, (p.y + .27)/.19, (p.z - .5)/.36) - 1 + w*3*calm;
     const white = smin(blaze, muz*.2, .06)/lerp(.03, .07, calm);
     const lowW = p.y + .235 + .1*ax + w*2.5 + .4*ss(.05, -.25, p.z);     // cream all along the bottom of the face
