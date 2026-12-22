@@ -199,7 +199,7 @@ const HAIR = /* glsl */`
   }`;
 /* every furry part can carry a second, standing shape; legs also bend at two joints, and the rump swings round in a turn */
 const POSE = /* glsl */`
-  uniform float uMorph, uCurl; uniform vec4 uArm; uniform vec3 uReach; uniform vec4 uBendA, uBendB;             // bend: height of the joint, its z, angle, softness
+  uniform float uMorph, uCurl; uniform vec4 uArm; uniform vec3 uReach; uniform mat4 uNeck; uniform vec4 uNeckAt; uniform vec2 uNeckUp; uniform vec4 uBendA, uBendB;             // bend: height of the joint, its z, angle, softness
   vec2 turnX(vec2 yz, float a){ float c = cos(a), s = sin(a); return vec2(c*yz.x - s*yz.y, s*yz.x + c*yz.y); }
   void joint(vec4 J, float ry, inout vec3 q, inout vec3 n){
     if(J.z == 0.) return; float a = J.z*smoothstep(J.x+J.w, J.x-J.w, ry);
@@ -213,8 +213,11 @@ const POSE = /* glsl */`
       n = normalize(n - dg*dot(uReach, n)/max(.45, 1. + dot(uReach, dg)));
       q = rest + uReach*g + mix(h, (dir*.9 + n*.42)*length(h), min(1., g*1.1));
     }
+    if(uNeckAt.w > 0.){                                    // the neck bends with the head: not at all at the shoulders, fully where it meets the skull
+      float w = smoothstep(-.17, .17, dot(rest.yz - uNeckAt.yz, uNeckUp)); q = mix(q, (uNeck*vec4(q, 1.)).xyz, w); n = normalize(mix(n, mat3(uNeck)*n, w));
+    }
   }`;
-const poseUniforms = () => ({ uMorph: { value: 0 }, uCurl: { value: 0 }, uArm: { value: new THREE.Vector4(0, 0, 0, 0) }, uReach: { value: V(0, 1, 0) }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
+const poseUniforms = () => ({ uMorph: { value: 0 }, uCurl: { value: 0 }, uArm: { value: new THREE.Vector4(0, 0, 0, 0) }, uReach: { value: V(0, 1, 0) }, uNeck: { value: new THREE.Matrix4() }, uNeckAt: { value: new THREE.Vector4(0, 0, 0, 0) }, uNeckUp: { value: new THREE.Vector2(1, 0) }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
 // the open mouth, as an egg-shaped hollow in the face: whatever fur grows inside it is left out
 const HOLE = /* glsl */`uniform vec4 uHole; uniform vec3 uHoleR; bool hollow(vec3 p){ vec3 d = (p - uHole.xyz)/uHoleR; return uHole.w > .02 && dot(d, d) < 1.; }`;
 const noHole = () => ({ uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleR: { value: V(1, 1, 1) } }), hole = noHole();
@@ -397,7 +400,7 @@ function sculpt({ own = [], sdf, center = V(0,0,0), stretch = [1,1,1], detail = 
 /* ================================================================== PUPPY */
 const pup = new THREE.Group(); scene.add(pup);
 const bodyG = new THREE.Group(); pup.add(bodyG);
-const legsG = new THREE.Group(); pup.add(legsG);
+const legsG = new THREE.Group(); pup.add(legsG); const neckTwist = new THREE.Quaternion();
 const gloss = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: .35, clearcoat: 1, clearcoatRoughness: .15, ...o });
 
 /* ---- coat pattern of the body: one saddle patch over the back, running up the nape into the brown of the head ---- */
@@ -408,16 +411,17 @@ const saddle = p => {
 };
 
 /* ---- body: upright chest at the front, back sloping down to the rump ---- */
+const slimP = V(), slim = (p, off, z) => { const k = 1 + .30*ss(.035, .25, off); return slimP.set(p.x*k, p.y, z + (p.z - z)*k); };      // above the collar the neck narrows on its way into the head
 const bodySDF = p => {
   let d = ell(p, 0, .72, .1, .325, .4, .3);
   d = smin(d, ell(p, 0, .42, -.36, .37, .4, .4), .28);
-  return smin(d, ell(p, 0, 1.1, .12, .35, .32, .335), .14);
+  return smin(d, ell(slim(p, (p.y - 1.0)*.94 + (p.z - .12)*.34, .12), 0, 1.1, .12, .35, .32, .335), .14);
 };
 const NECK = [V(0, 1.08, .1), V(0, .99, .27)], COLLAR = [V(0, 1.0, .12), V(0, .91, .29)];      // sitting, standing
 const bodyStand = p => {
   let d = ell(p, 0, .66, .04, .315, .325, .33);
   d = smin(d, ell(p, 0, .66, -.40, .295, .30, .36), .26);
-  return smin(d, ell(p, 0, 1.0, .28, .345, .32, .33), .16);
+  return smin(d, ell(slim(p, (p.y - .91)*.86 + (p.z - .29)*.5, .28), 0, 1.0, .28, .345, .32, .33), .16);
 };
 bodyG.add(sculpt({
   own: [1, 2], sdf: bodySDF, center: V(0, .58, -.08), detail: 28, shells: 46,
@@ -1943,6 +1947,13 @@ function tick(dt) {
   const tilt = (.09 + Math.sin(now*.8)*.035*amp)*(1 - busy)*(1 - me.gaze*.4) + (happy + jig*.6)*Math.sin(now*7)*.05*amp + wave*.06;
   neck.rotation.order = 'YXZ';
   neck.rotation.set(lerp(nod, .78, me.dip) - Math.sin(g1 + .6)*.05*stride - pitch*.4*(1 - me.dip), (facing + look.x*.3*(1 - busy)*(1 - me.gaze)*(1 - me.face))*(1 - me.dip*.6), (tilt - look.x*.06*(1 - me.gaze)*(1 - me.face))*(1 - me.dip));
+  // the neck and the collar follow the head's nod and tilt; its turn to the side slides over them
+  tq.setFromEuler(neck.rotation); neckTwist.set(0, tq.y, 0, tq.w).normalize(); tq.multiply(neckTwist.invert());
+  tmp.lerpVectors(NECK[0], NECK[1], up); tmp2.lerpVectors(COLLAR[0], COLLAR[1], up); const nu = torso.material.uniforms, nm = nu.uNeck.value;
+  nm.makeRotationFromQuaternion(tq).setPosition(neck.position).multiply(tm.makeTranslation(-tmp.x, -tmp.y, -tmp.z)).premultiply(tm.copy(bodyG.matrix).invert());
+  nu.uNeckAt.value.set(tmp2.x, tmp2.y, tmp2.z, 1); nu.uNeckUp.value.set(lerp(1, .86, up), lerp(.36, .5, up)).normalize();
+  tmp.copy(tmp2).applyMatrix4(nm); collar.position.copy(tmp2).lerp(tmp, .5);
+  collar.rotation.set(lerp(.35, .52, up), 0, 0); tq.setFromRotationMatrix(tm.extractRotation(nm)); collar.quaternion.premultiply(neckTwist.identity().slerp(tq, .5));
 
   // spring-driven ears and trailing fur
   const spin = wrap(neck.rotation.y + me.h - py), vyaw = clamp(spin/dt, -9, 9), vup = clamp((y - pr)/dt, -4, 4); py = neck.rotation.y + me.h; pr = y;
