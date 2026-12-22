@@ -199,7 +199,7 @@ const HAIR = /* glsl */`
   }`;
 /* every furry part can carry a second, standing shape; legs also bend at two joints, and the rump swings round in a turn */
 const POSE = /* glsl */`
-  uniform float uMorph, uCurl; uniform vec4 uArm; uniform vec3 uReach; uniform mat4 uNeck; uniform vec4 uNeckAt; uniform vec2 uNeckUp; uniform vec4 uBendA, uBendB;             // bend: height of the joint, its z, angle, softness
+  uniform float uMorph, uCurl, uDrape; uniform vec4 uArm; uniform vec3 uReach; uniform mat4 uNeck; uniform vec4 uNeckAt; uniform vec3 uNeckUp; uniform vec4 uBendA, uBendB;             // bend: height of the joint, its z, angle, softness
   vec2 turnX(vec2 yz, float a){ float c = cos(a), s = sin(a); return vec2(c*yz.x - s*yz.y, s*yz.x + c*yz.y); }
   void joint(vec4 J, float ry, inout vec3 q, inout vec3 n){
     if(J.z == 0.) return; float a = J.z*smoothstep(J.x+J.w, J.x-J.w, ry);
@@ -214,10 +214,12 @@ const POSE = /* glsl */`
       q = rest + uReach*g + mix(h, (dir*.9 + n*.42)*length(h), min(1., g*1.1));
     }
     if(uNeckAt.w > 0.){                                    // the neck bends with the head: not at all at the shoulders, fully where it meets the skull
-      float w = smoothstep(-.17, .17, dot(rest.yz - uNeckAt.yz, uNeckUp)); q = mix(q, (uNeck*vec4(q, 1.)).xyz, w); n = normalize(mix(n, mat3(uNeck)*n, w));
+      float o = dot(rest.yz - uNeckAt.yz, uNeckUp.xy), w = smoothstep(-.17, .17, o);
+      float g = uNeckUp.z*smoothstep(-.16, .08, o)*smoothstep(-.10, .22, rest.z - uNeckAt.z);     // nose to the sky: the throat stretches up into the chin
+      q += vec3(0., .34*smoothstep(-.04, .26, o), .05 - .10*smoothstep(.04, .24, o))*g; q.x *= 1. - .20*uNeckUp.z*smoothstep(-.34, .02, o); q = mix(q, (uNeck*vec4(q, 1.)).xyz, w); n = normalize(mix(n, mat3(uNeck)*n, w));
     }
   }`;
-const poseUniforms = () => ({ uMorph: { value: 0 }, uCurl: { value: 0 }, uArm: { value: new THREE.Vector4(0, 0, 0, 0) }, uReach: { value: V(0, 1, 0) }, uNeck: { value: new THREE.Matrix4() }, uNeckAt: { value: new THREE.Vector4(0, 0, 0, 0) }, uNeckUp: { value: new THREE.Vector2(1, 0) }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
+const poseUniforms = () => ({ uMorph: { value: 0 }, uDrape: { value: 1 }, uCurl: { value: 0 }, uArm: { value: new THREE.Vector4(0, 0, 0, 0) }, uReach: { value: V(0, 1, 0) }, uNeck: { value: new THREE.Matrix4() }, uNeckAt: { value: new THREE.Vector4(0, 0, 0, 0) }, uNeckUp: { value: V(1, 0, 0) }, uBendA: { value: new THREE.Vector4(0, 0, 0, .06) }, uBendB: { value: new THREE.Vector4(0, 0, 0, .05) } });
 // the open mouth, as an egg-shaped hollow in the face: whatever fur grows inside it is left out
 const HOLE = /* glsl */`uniform vec4 uHole; uniform vec3 uHoleR; bool hollow(vec3 p){ vec3 d = (p - uHole.xyz)/uHoleR; return uHole.w > .02 && dot(d, d) < 1.; }`;
 const noHole = () => ({ uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleR: { value: V(1, 1, 1) } }), hole = noHole();
@@ -236,7 +238,7 @@ function furMaterial(density) {
       varying float vH; varying vec3 vP, vN, vV, vMask; varying vec2 vO;
       ${OCC} ${POSE}
       void main(){
-        vec3 P0 = mix(position, position2, uMorph), N0 = normalize(mix(normal, normal2, uMorph)), C0 = mix(aComb, aComb2, uMorph); float L0 = mix(aLen, aLen2, uMorph);
+        vec3 P0 = mix(position, position2, uMorph), N0 = normalize(mix(normal, normal2, uMorph)), C0 = mix(aComb, aComb2, uMorph); float L0 = mix(aLen, aLen2, uMorph); if(uDrape < 1.) L0 *= mix(1., uDrape, smoothstep(-.30, -.38, position.y)*smoothstep(-.12, .08, position.z)*smoothstep(.42, .24, abs(position.x)));
         float h = aShell; vH = h; vP = position; vMask = aMask;
         vec3 wind = vec3(sin(uTime*1.3+position.y*4.), 0., cos(uTime*1.1+position.x*4.))*.035;
         vec3 lean = C0*(h*.45+h*h*.5) + (wind + uSwing)*h*h;
@@ -406,7 +408,7 @@ const gloss = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughne
 /* ---- coat pattern of the body: one saddle patch over the back, running up the nape into the brown of the head ---- */
 const saddle = p => {
   const w = wob(p.x*1.5, p.y*1.5, p.z*1.5)*.07;
-  const back = .43 - Math.hypot(p.x*.55, (p.y - .74)*.95, p.z + .46), nape = .10 + .19*ss(.94, 1.12, p.y) - p.z - .8*Math.max(0, 1 - p.y);      // wider above the collar, for when the head turns
+  const back = .43 - Math.hypot(p.x*.55, (p.y - .74)*.95, p.z + .46), nape = .10 + .08*ss(.94, 1.12, p.y) - p.z - .8*Math.max(0, 1 - p.y);      // wider above the collar, for when the head turns
   return clamp(.5 + (w*1.4 - smin(-back, -nape, .1)) / .07);
 };
 
@@ -427,7 +429,7 @@ bodyG.add(sculpt({
   own: [1, 2], sdf: bodySDF, center: V(0, .58, -.08), detail: 28, shells: 46,
   stand: { sdf: bodyStand, center: V(0, .70, -.10), turn: .62, style: p => {
     const off = (p.y - COLLAR[1].y)*.86 + (p.z - COLLAR[1].z)*.5, band = Math.abs(off), front = ss(-.1, .2, p.z), above = ss(0, .06, off)*front, belly = ss(.55, .4, p.y);
-    return { len: lerp(lerp(.03, lerp(.18, .13, above), ss(.032, .12, band)), lerp(.17, .20, belly), 1 - front), comb: [p.x*.9, lerp(-.75, .15, above), lerp(-.75, .1, front)] }; } },
+    return { len: lerp(lerp(.03, lerp(.18, lerp(.11, .045, ss(.10, .22, off)), above), ss(.032, .12, band)), lerp(.17, .20, belly), 1 - front), comb: [p.x*.9, lerp(-.75, -.9, above), lerp(-.75, .1, front)] }; } },
   style: p => {
     const bib = ss(.45, .85, p.y)*ss(.05, .35, p.z), off = p.y - 1.0 + (p.z - .12)*.36, band = Math.abs(off), above = ss(0, .06, off), nape = above*ss(.12, -.08, p.z);      // at the nape the hair lies flat, up into the head
     return { len: lerp(.03, lerp(.17 + .07*bib, lerp(.13, .075, nape), above), ss(.032, .12, band)),
@@ -626,7 +628,7 @@ function bendForward(mesh) {
   (g.morphAttributes.position || []).forEach((a, k) => run(a, g.morphAttributes.normal[k]));
 }
 
-head.add(sculpt({
+let skull; head.add(skull = sculpt({
   own: [0], sdf: headSDF, detail: 36, shells: 64,
   style: p => {
     const ax = Math.abs(p.x), eye = p.distanceTo(eyeAt[p.x < 0 ? 0 : 1]), nose = p.distanceTo(noseAt);
@@ -644,8 +646,9 @@ head.add(sculpt({
     len = Math.min(len, lerp(.03, .3, ss(EYE_R*1.05, EYE_R*2.6, eye)));
     const byEar = ss(.3, .47, ax)*(1 - .8*ss(.3, .42, p.y))*ss(-.45, -.2, p.z)*ss(-.4, -.2, p.y);
     len = lerp(len, .075, byEar);
-    len = lerp(len, .1, ss(-.26, -.42, p.y));
+    len = lerp(len, .1, ss(-.26, -.42, p.y)); const drape = ss(-.30, -.38, p.y)*ss(-.12, .08, p.z)*ss(.42, .24, ax);
     len = lerp(len, .035, jowl*(1 - low));     // short under the combed jaw hair
+    len = lerp(len, .19, drape);               // but long where the chin turns into the throat: it falls over the join
     len = lerp(.004, len, ss(.01, .05, Math.min(...smile[p.x < 0 ? 0 : 1].pts.slice(0, 3).map(q => q.distanceTo(p)))));
     len = lerp(.005, len, ss(.014, .06, Math.min(...lipLine.map(q => q.distanceTo(p)), ...palate.flat().map(q => q.distanceTo(p)), ...sides.map(q => q.distanceTo(p)))));
     // face hair fans out from the nose like a chrysanthemum, then falls at the sides
@@ -1298,7 +1301,7 @@ function growHair(m, perArea, fall = .22) {
         float t = position.y, s = iNor.w, s2 = iMask.w; vT = t; vM = iMask; vS = vec3(s, iBig.w, length(iBig.xyz)/.06);
         J = fract(vec3(s*17.3, s2*23.1, s*s2*91.7))*2.-1.; K = normalize(cross(N0, J)+1e-4);
         if(s2 > .975) J *= 2.2;                                                  // a few flyaways
-        len = R0.w*mix(.66,1.18,s)*mix(.88,1.1,iBig.w);
+        len = R0.w*mix(.66,1.18,s)*mix(.88,1.1,iBig.w); if(uDrape < 1.) len *= mix(1., uDrape, smoothstep(-.30, -.38, iRoot.y)*smoothstep(-.12, .08, iRoot.z)*smoothstep(.42, .24, abs(iRoot.x)));
         cb = C0;
         if(uEye > 0.){                                                            // lid hair: follows the lids, gone where the eye is open
           vec2 q = iRoot.xy/uEye; float hx = max(0., 1.-pow(abs(q.x), 2.15)), mid = mix(-.52,.20,uGlad)*hx - .10*uGlad;
@@ -1506,9 +1509,10 @@ function sway(dt) {
     a.needsUpdate = true;
   });
 }
+const START = .75;                                             // it starts this far behind the middle, away from the goal
 const footYard = () => clamp(YARD, 1.45, 1.75);
 function placeGoal() {
-  axes(); const v = V().addScaledVector(right, 1).addScaledVector(away, .42).setY(0).normalize(); GOAL.gx = v.x; GOAL.gz = v.z; GOAL.d = footYard() + .95; GOAL.x = v.x*GOAL.d; GOAL.z = v.z*GOAL.d;
+  axes(); const v = V().addScaledVector(right, 1).addScaledVector(away, .42).setY(0).normalize(); GOAL.gx = v.x; GOAL.gz = v.z; GOAL.d = footYard() + 2.15; GOAL.x = v.x*GOAL.d; GOAL.z = v.z*GOAL.d;
   goal.position.set(GOAL.x, 0, GOAL.z); goal.rotation.y = Math.atan2(v.x, v.z); GOAL.on = true;
 }
 function bringFoot() {
@@ -1537,7 +1541,7 @@ addEventListener('pointermove', e => {
 const letGo = e => {
   if (e.pointerId !== held) return; held = null; controls.enabled = true; canvas.classList.remove('drag'); e.stopPropagation(); if (!ball.on) return;
   if (performance.now() - heldAt > 90) flick.set(0, 0, 0);               // held still before letting go: just a drop
-  axes(); const lift = flick.y; ball.v.copy(flick).multiplyScalar(.8).addScaledVector(away, lift*.55); if (lift < 0) ball.v.y *= .35;
+  axes(); const lift = flick.y; ball.v.copy(flick).multiplyScalar(.8).addScaledVector(away, lift*(ball.kind === 'foot' ? .12 : .55)); if (lift < 0) ball.v.y *= .35;
   ball.v.clampLength(0, 6.2); ball.state = 'free'; ball.near = 0; begin(ball.kind);
 };
 addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true);
@@ -1683,7 +1687,7 @@ function play(dt) {
   if (act.t > .12 && chomp > .7 && gap < near) caught();
 }
 /* ------------------------------------------------------------------ football: sits beside it, keeps it up with its nose, chase, a pass with the nose, a hard kick */
-const F = { stage: 'return', t: 0, leg: 1, kick: 9, shot: false, face: 0 }, SIDE = { x: .80, z: .40 }, SKY = -.92, noseW = V(), aimG = V();
+const F = { stage: 'return', t: 0, leg: 1, kick: 9, shot: false, face: 0, air: false }, SIDE = { x: .80, z: .40 }, SKY = -.78, NOSE_Y = 2.28, NOSE_Z = .62, noseW = V(), aimG = V();
 const go2 = stage => { F.stage = stage; F.t = 0; };
 function foot(dt) {
   F.t += dt; F.kick += dt; me.wantUp = 1; ball.near += dt; wantChomp = 0;
@@ -1692,7 +1696,7 @@ function foot(dt) {
   // from the ball toward the middle of the goal
   aimG.set(GOAL.x + GOAL.gx*.12 - ball.p.x, 0, GOAL.z + GOAL.gz*.12 - ball.p.z); const far = aimG.length(); aimG.divideScalar(far || 1); const hg = Math.atan2(aimG.x, aimG.z), eg = wrap(hg - me.h);
   if (ball.state === 'held') { F.stage = 'held'; look2(); excite = Math.max(excite, .9); me.wantTurn = clamp(e*5, -5, 5); if (d < 1.25) me.wantV = -1.1; return; }
-  if (F.stage === 'held') go2('chase');
+  if (F.stage === 'held') { go2('chase'); F.air = true; }
   if (ball.in && !['goal', 'return', 'perch', 'scoop', 'juggle'].includes(F.stage)) { go2('goal'); joy = 0; hop = 9; say('Goal!'); for (let i = 0; i < 9; i++) setTimeout(heart, 150 + i*130); }
   if (F.stage === 'perch') {                                             // sits up proudly beside the ball and looks at you
     me.wantUp = 0; excite = Math.max(excite, .3); me.wantTurn = me.up > .9 ? -wrap(me.h - F.face)*3 : 0;
@@ -1715,11 +1719,29 @@ function foot(dt) {
   }
   if (F.stage === 'drop') { look2(); excite = 1; if (F.t > 1.3) { go2('return'); act.step = 0; ball.guide = 'wait'; } return; }
   if (F.stage === 'return') {                                            // home first; then the ball rolls round to its paws
-    if (ball.guide !== 'front' && ball.guide !== 'there') { const r = Math.hypot(me.x, me.z); if (r > .12 && !act.step) { head4(0, 0, 3, .06); return; } if (!act.step) F.face = controls.getAzimuthalAngle() + .12; act.step = 1; me.wantTurn = clamp(wrap(F.face - me.h)*6, -5, 5); look2(); me.gazeX = clamp(e, -.95, .95); if (Math.abs(wrap(me.h - F.face)) < .08 && me.up > .9) ball.guide = 'front'; return; }
+    if (ball.guide !== 'front' && ball.guide !== 'there') { const hx = -GOAL.gx*START, hz = -GOAL.gz*START, r = Math.hypot(me.x - hx, me.z - hz); if (r > .12 && !act.step) { head4(hx, hz, 3, .06); return; } if (!act.step) F.face = controls.getAzimuthalAngle() + .12; act.step = 1; me.wantTurn = clamp(wrap(F.face - me.h)*6, -5, 5); look2(); me.gazeX = clamp(e, -.95, .95); if (Math.abs(wrap(me.h - F.face)) < .08 && me.up > .9) ball.guide = 'front'; return; }
     look2(); me.wantTurn = -wrap(me.h - F.face)*4; if (ball.guide === 'there') { ball.wait = true; go2('perch'); act.step = 0; say('Grab the football and throw it'); }
     return;
   }
   excite = Math.max(excite, .8);
+  if (F.stage === 'chase' && F.air) {                                    // still up in the air: can it get under the ball in time?
+    const vy = ball.v.y, drop = ball.p.y - NOSE_Y, disc = vy*vy + 2*G*drop, t = disc > 0 ? (vy + Math.sqrt(disc))/G : -1;
+    if (t < .10 || ball.p.y < FOOT_R + .05 && vy <= 0) F.air = false;
+    else {
+      const lx = ball.p.x + ball.v.x*t, lz = ball.p.z + ball.v.z*t, gx = lx - me.x, gz = lz - me.z, gd = Math.hypot(gx, gz), away2 = Math.abs(gd - NOSE_Z), ang = Math.abs(wrap(Math.atan2(gx, gz) - me.h));
+      const need = away2/3.5 + (gd > .35 ? ang/9 : 0) + .04, toGoal = GOAL.on && (lx - GOAL.x)*GOAL.gx + (lz - GOAL.z)*GOAL.gz > -.35 && (ball.v.x*GOAL.gx + ball.v.z*GOAL.gz) > 0;
+      if (toGoal || need > t || Math.hypot(lx, lz) > footYard() + .5) F.air = false;
+      else {
+        me.wantSky = ss(.75, .35, t); me.gaze = 1; me.gazeX = clamp(e, -.8, .8); me.gazeY = .5; excite = 1;
+        if (gd > .35) me.wantTurn = clamp(wrap(Math.atan2(gx, gz) - me.h)*9, -7, 7);
+        me.wantV = clamp((gd*Math.cos(wrap(Math.atan2(gx, gz) - me.h)) - NOSE_Z)*6, -2.2, 3.8);
+        const miss = Math.hypot(lx - me.x - Math.sin(me.h)*(NOSE_Z + me.v*t*.5), lz - me.z - Math.cos(me.h)*(NOSE_Z + me.v*t*.5));
+        if (t < .34 && miss > .42) F.air = false;                          // not quite under it: let it fall
+        else if (t < .34) { air.n = 6 + Math.floor(Math.random()*3); air.dur = .95; air.left = t; ball.guide = 'air'; F.air = false; go2('juggle'); say('Nice catch!'); setTimeout(heart, 300); setTimeout(heart, 520); setTimeout(() => { if (F.stage === 'juggle') say('Grab the football and throw it'); }, 1800); }
+        return;
+      }
+    }
+  }
   if (F.stage === 'chase') {
     // round to the far side of the ball, so that ball and goal are both straight ahead
     look2(); const ax = me.x - ball.p.x, az = me.z - ball.p.z, along = ax*aimG.x + az*aimG.z, lat = ax*aimG.z - az*aimG.x, s = lat < 0 ? -1 : 1, still = speed < .45 && ball.p.y < FOOT_R + .04;
@@ -1730,7 +1752,7 @@ function foot(dt) {
     // head down and push it a little way forward
     look2(); me.gazeX = 0; me.wantTurn = clamp(e*6, -4, 4); me.wantDip = ss(2.2, 1.85, d)*.62; me.wantV = me.dip > .42 || d > 1.85 ? 1.5 : .35;
     head.localToWorld(noseW.copy(noseAt).setZ(noseAt.z + .09)); const gap = noseW.distanceTo(ball.p) - FOOT_R;
-    if (gap < .025 || d < 1.32) { const roll = clamp(far - 1.2, .16, .6); ball.v.set(aimG.x*roll*FRIC, .35, aimG.z*roll*FRIC); go2('pass'); }
+    if (gap < .025 || d < 1.32) { const roll = clamp(far - 2.2, .16, 1.5); ball.v.set(aimG.x*roll*FRIC, .35, aimG.z*roll*FRIC); go2('pass'); }
     if (F.t > 3 || Math.abs(eg) > .7) go2('chase');
   } else if (F.stage === 'pass') {
     look2(); me.wantDip = F.t < .10 ? .5 : 0; me.wantV = F.t < .12 ? .9 : 0; me.wantTurn = clamp(eg*6, -4, 4); if (F.t > .55) go2('run');
@@ -1742,7 +1764,7 @@ function foot(dt) {
     look2(); me.wantTurn = clamp(e*5, -3, 3); me.wantV = F.t < .2 ? 1.7 : 0;
     if (F.t > .20) {
       // the paw meets the ball: low, hard and straight for the net
-      const t = Math.max(.12, far/5.6), side = Math.sin(now*7)*.38, y = .78 + .16*Math.sin(now*5); ball.v.set(aimG.x*far/t + aimG.z*side/t*.8, (y - ball.p.y)/t + G*t/2, aimG.z*far/t - aimG.x*side/t*.8); F.shot = true; go2('watch');
+      const t = Math.max(.12, far/6.4), side = Math.sin(now*7)*.38, y = .78 + .16*Math.sin(now*5); ball.v.set(aimG.x*far/t + aimG.z*side/t*.8, (y - ball.p.y)/t + G*t/2, aimG.z*far/t - aimG.x*side/t*.8); F.shot = true; go2('watch');
     }
   } else if (F.stage === 'watch') {
     look2(); me.gazeX = 0; if (F.t > 1.6) { F.shot = false; go2('chase'); }
@@ -1870,9 +1892,9 @@ function roll(dt) {
 /* the camera gives it room to run, and keeps whatever angle you turned it to */
 const sph3 = new THREE.Spherical();
 function follow(dt) {
-  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 1.75 + .55*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
+  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 2.35 + 1.2*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
   const zoom = ease(cam.zoom, 1 + .62*roam, 2.2, dt), lift = ease(cam.lift, .17*roam, 2.2, dt), far = Math.min(1, roam*1.2);
-  const x = ease(cam.x, me.x*.45*far + GOAL.x*.40*GOAL.pop, 2.5, dt), z = ease(cam.z, me.z*.45*far + GOAL.z*.40*GOAL.pop, 2.5, dt);
+  const x = ease(cam.x, me.x*.45*far + GOAL.x*.45*GOAL.pop, 2.5, dt), z = ease(cam.z, me.z*.45*far + GOAL.z*.45*GOAL.pop, 2.5, dt);
   tmp.copy(camera.position).sub(controls.target); sph3.setFromVector3(tmp); sph3.radius *= zoom/cam.zoom; sph3.phi = clamp(sph3.phi - (lift - cam.lift), .75, 1.53);
   controls.target.x += x - cam.x; controls.target.z += z - cam.z; camera.position.copy(controls.target).add(tmp.setFromSpherical(sph3));
   Object.assign(cam, { zoom, lift, x, z }); controls.minDistance = cam.base*zoom*.6; controls.maxDistance = cam.base*zoom*1.4;
@@ -1983,8 +2005,8 @@ function tick(dt) {
   tq.setFromEuler(neck.rotation); neckTwist.set(0, tq.y, 0, tq.w).normalize(); tq.multiply(neckTwist.invert());
   tmp.lerpVectors(NECK[0], NECK[1], up); tmp2.lerpVectors(COLLAR[0], COLLAR[1], up); const nu = torso.material.uniforms, nm = nu.uNeck.value;
   nm.makeRotationFromQuaternion(tq).setPosition(neck.position).multiply(tm.makeTranslation(-tmp.x, -tmp.y, -tmp.z)).premultiply(tm.copy(bodyG.matrix).invert());
-  nu.uNeckAt.value.set(tmp2.x, tmp2.y, tmp2.z, 1); nu.uNeckUp.value.set(lerp(1, .86, up), lerp(.36, .5, up)).normalize();
-  tmp.copy(tmp2).applyMatrix4(nm); collar.position.copy(tmp2).lerp(tmp, .5);
+  nu.uNeckAt.value.set(tmp2.x, tmp2.y, tmp2.z, 1); nu.uNeckUp.value.set(lerp(1, .86, up), lerp(.36, .5, up), 0).normalize().setZ(me.sky);
+  tmp.copy(tmp2).applyMatrix4(nm); collar.position.copy(tmp2).lerp(tmp, .5); collar.position.z -= me.sky*.045; skull.material.uniforms.uDrape.value = lerp(.36, 1, ss(.1, .7, me.sky)); collar.scale.set(1 - me.sky*.17, 1, 1 - me.sky*.07);
   collar.rotation.set(lerp(.35, .52, up), 0, 0); tq.setFromRotationMatrix(tm.extractRotation(nm)); collar.quaternion.premultiply(neckTwist.identity().slerp(tq, .5));
 
   // spring-driven ears and trailing fur
