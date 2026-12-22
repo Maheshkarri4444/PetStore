@@ -2003,11 +2003,12 @@ function tick(dt) {
   neck.rotation.order = 'YXZ';
   neck.rotation.set(lerp(lerp(nod, SKY, me.sky), .78, me.dip) - Math.sin(g1 + .6)*.05*stride - pitch*.4*(1 - me.dip), (facing + look.x*.3*(1 - busy)*(1 - me.gaze)*(1 - me.face))*(1 - me.dip*.6), (tilt - look.x*.06*(1 - me.gaze)*(1 - me.face))*(1 - me.dip));
   // the neck and the collar follow the head's nod and tilt; its turn to the side slides over them
+  const tuck = ss(.04, .46, -neck.rotation.x);                         // how far the chin is lifted off the throat, whatever lifted it
   tq.setFromEuler(neck.rotation); neckTwist.set(0, tq.y, 0, tq.w).normalize(); tq.multiply(neckTwist.invert());
   tmp.lerpVectors(NECK[0], NECK[1], up); tmp2.lerpVectors(COLLAR[0], COLLAR[1], up); const nu = torso.material.uniforms, nm = nu.uNeck.value;
   nm.makeRotationFromQuaternion(tq).setPosition(neck.position).multiply(tm.makeTranslation(-tmp.x, -tmp.y, -tmp.z)).premultiply(tm.copy(bodyG.matrix).invert());
-  nu.uNeckAt.value.set(tmp2.x, tmp2.y, tmp2.z, 1); nu.uNeckUp.value.set(lerp(1, .86, up), lerp(.36, .5, up), 0).normalize().setZ(me.sky);
-  tmp.copy(tmp2).applyMatrix4(nm); collar.position.copy(tmp2).lerp(tmp, .5); collar.position.z -= me.sky*.045; skull.material.uniforms.uDrape.value = lerp(.36, 1, ss(.1, .7, me.sky)); collar.scale.set(1 - me.sky*.17, 1, 1 - me.sky*.07);
+  nu.uNeckAt.value.set(tmp2.x, tmp2.y, tmp2.z, 1); nu.uNeckUp.value.set(lerp(1, .86, up), lerp(.36, .5, up), 0).normalize().setZ(tuck);
+  tmp.copy(tmp2).applyMatrix4(nm); collar.position.copy(tmp2).lerp(tmp, .5); collar.position.z -= tuck*.045; skull.material.uniforms.uDrape.value = lerp(.36, 1, ss(.1, .7, tuck)); collar.scale.set(1 - tuck*.17, 1, 1 - tuck*.07);
   collar.rotation.set(lerp(.35, .52, up), 0, 0); tq.setFromRotationMatrix(tm.extractRotation(nm)); collar.quaternion.premultiply(neckTwist.identity().slerp(tq, .5));
 
   // spring-driven ears and trailing fur
