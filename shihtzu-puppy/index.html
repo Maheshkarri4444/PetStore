@@ -224,7 +224,7 @@ function furMaterial(density) {
   return new THREE.ShaderMaterial({
     alphaToCoverage: true,
     uniforms: { ...shared, ...coat,
-      uDen: { value: density }, ...poseUniforms(), ...noHole(), uSwing: { value: V(0, 0, 0) }, uWag: { value: new THREE.Vector2() },
+      uDen: { value: density }, uSoft: { value: 0 }, ...poseUniforms(), ...noHole(), uSwing: { value: V(0, 0, 0) }, uWag: { value: new THREE.Vector2() },
       uOcc: { value: Array.from({ length: 9 }, () => new THREE.Vector4()) } },
     vertexShader: /* glsl */`
       attribute float aShell, aLen, aAlong, aLen2; uniform vec2 uWag; attribute vec3 aComb, aMask, position2, normal2, aComb2;
@@ -254,7 +254,7 @@ function furMaterial(density) {
       }`,
     fragmentShader: /* glsl */`
       precision highp sampler3D;
-      uniform sampler3D uTex, uLock; uniform mat4 modelMatrix; uniform float uDen; uniform vec3 uL;
+      uniform sampler3D uTex, uLock; uniform mat4 modelMatrix; uniform float uDen, uSoft; uniform vec3 uL;
       uniform vec3 uWhite,uWhiteRoot,uBrown,uBrownRoot,uBlack,uBlackRoot,uPink;
       varying float vH; varying vec3 vP, vN, vV, vMask; varying vec2 vO; ${HOLE}
       void main(){
@@ -292,14 +292,16 @@ function furMaterial(density) {
         vec3 N = normalize(normalize(vN) - side*.75*smoothstep(0.,.5,vH)), Vw = normalize(vV);
         float nl = dot(N,uL);
         float wrap = clamp((nl+.55)/1.55,0.,1.); wrap *= wrap*.4+.6;
-        float shade = mix(.35,1.,vO.y);
-        float occ = mix(.35,1.,vO.x)*mix(.86,1.,tip);
+        float soft = uSoft*(1.-br)*(1.-bk);                    // white body fur scatters light: its shadows stay pale and warm
+        float shade = mix(mix(.35,1.,vO.y), 1., soft*.42);
+        float occ = mix(mix(.35,1.,vO.x), 1., soft*.42)*mix(.86,1.,tip);
         vec3 amb = mix(vec3(.74,.61,.56), vec3(.64,.72,.88), N.y*.5+.5);
         vec3 lit = al*(amb*occ*.62 + vec3(1.,.91,.78)*wrap*shade*.97);
         float rim = pow(1.-clamp(dot(N,Vw),0.,1.),2.6);
         float back = clamp(dot(N,normalize(vec3(.75,.5,-.6)))*.6+.4,0.,1.);
         lit += (al*.8+.06)*rim*back*vec3(1.,.95,.88)*tip*.75*mix(.5,1.,vO.x);
         lit += al*max(-vMask.z,0.)*.34*(1.-.7*wrap*shade)*mix(.55,1.,tip);          // light bounced up onto the pale muzzle
+        lit += al*vec3(1.,.93,.84)*soft*.42*max(0., .50 - dot(lit, vec3(.333)));
         gl_FragColor = vec4(lit, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1220,7 +1222,7 @@ const under = new THREE.Vector4(0, 0, 0, 1);                   // soft shade tha
 // each furry part ignores the occluders that stand for itself
 for (const m of furred) {
   const own = m.userData.own || [0];
-  m.userData.head = own[0] === 0;
+  m.userData.head = own[0] === 0; m.material.uniforms.uSoft.value = m.userData.head ? 0 : 1;
   m.material.uniforms.uOcc.value = occ.map((k, i) => own.includes(i) ? under : k.w);
 }
 
@@ -1309,7 +1311,7 @@ function growHair(m, perArea, fall = .22) {
         w.xyz += normalize(cross(vTan, vV))*position.x*wide;
         gl_Position = hollow(iRoot.xyz) ? vec4(2., 2., 2., 1.) : projectionMatrix*viewMatrix*w;
       }`,
-    fragmentShader: `uniform vec3 uL, uWhite,uWhiteRoot,uBrown,uBrownRoot,uBlack,uBlackRoot,uPink;
+    fragmentShader: `uniform vec3 uL, uWhite,uWhiteRoot,uBrown,uBrownRoot,uBlack,uBlackRoot,uPink; uniform float uSoft, uPx;
       varying float vT, vA; varying vec3 vN, vTan, vV; varying vec4 vM; varying vec2 vO; varying vec3 vS; ${HAIR}
       void main(){
         float r1 = fract(vS.x*37.7), r2 = fract(vS.x*71.3), tip = smoothstep(-.05,.62,vT);
@@ -1321,7 +1323,11 @@ function growHair(m, perArea, fall = .22) {
         al = mix(al, uPink, max(vM.z,0.)*.12);
         al *= mix(.84,1.08,r1)*mix(.92,1.05,vS.y)*mix(vec3(1.), vec3(1.,.95,.86), r2);
         al *= mix(1.,.80,smoothstep(.5,1.15,vS.z)*smoothstep(.1,.6,vT));           // darker partings between locks
-        vec3 c = hairLight(al, vTan, vN, normalize(vV), uL, vT, vO, vS.x, max(-vM.z,0.)*.55);
+        // white body fur scatters light: its shadows stay pale and warm, and from far off the hairs melt together
+        float soft = uSoft*(1.-br)*(1.-bk), far = smoothstep(1.1, .5, .00125/(uPx*length(vV)*.55));
+        al = mix(al, uWhite*vec3(.96,.93,.90), soft*mix(.25,.6,far));
+        vec3 c = hairLight(al, vTan, vN, normalize(vV), uL, mix(vT, .65, soft*mix(.2,.5,far)), mix(vO, vec2(1.), soft*mix(.36,.5,far)), vS.x, max(-vM.z,0.)*.55);
+        c += al*vec3(1.,.93,.84)*soft*.42*max(0., .58 - dot(c, vec3(.333)));
         gl_FragColor = vec4(c, vA);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
