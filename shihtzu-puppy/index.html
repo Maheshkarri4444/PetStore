@@ -40,7 +40,7 @@
 </script>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="A happy, fluffy 3D Shih Tzu puppy that can wave, run, spin, fetch a ball, score goals and climb steps. It starts asleep in its little home. Press space to wake it or pet it."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="A happy, fluffy 3D Shih Tzu puppy that can wave, run, spin, fetch a ball, score goals, climb steps, eat and drink. It starts asleep in its little home. Press space to wake it or pet it."></canvas>
 <p id="hint" aria-live="polite">Tap the home to wake the puppy</p>
 <div id="moves" role="group" aria-label="Things the puppy can do">
   <button type="button" data-do="hi" aria-pressed="false">Say hi</button>
@@ -50,6 +50,7 @@
   <button type="button" data-do="ball" aria-pressed="false">Play ball</button>
   <button type="button" data-do="foot" aria-pressed="false">Football</button>
   <button type="button" data-do="climb" aria-pressed="false">Climb</button>
+  <button type="button" data-do="food" aria-pressed="false">Food</button>
 </div>
 
 <script type="module">
@@ -796,12 +797,12 @@ const ears = [-1, 1].map(s => {
 });
 
 /* ---- eyes: big, glossy, stylised ---- */
-const eyeU = { uLook: { value: new THREE.Vector2() }, uLid: { value: 1 }, uGlad: { value: 0 }, uL: shared.uL, uE: { value: EYE_R } };
+const eyeU = { uLook: { value: new THREE.Vector2() }, uLid: { value: 1 }, uGlad: { value: 0 }, uSad: { value: 0 }, uL: shared.uL, uE: { value: EYE_R } };
 const eyeMat = s => new THREE.ShaderMaterial({
   uniforms: { ...eyeU, uSide: { value: s } },
   vertexShader: `varying vec3 vP,vN,vV; void main(){ vP=position; vec4 w=modelMatrix*vec4(position,1.);
     vN=normalize(mat3(modelMatrix)*normal); vV=cameraPosition-w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `varying vec3 vP,vN,vV; uniform vec2 uLook; uniform vec3 uL; uniform float uE, uSide, uLid, uGlad;
+  fragmentShader: `varying vec3 vP,vN,vV; uniform vec2 uLook; uniform vec3 uL; uniform float uE, uSide, uLid, uGlad, uSad;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float glow(vec3 R, vec3 C, float a, float b){ return smoothstep(b, a, acos(clamp(dot(R,C),-1.,1.))); }
@@ -813,7 +814,7 @@ const eyeMat = s => new THREE.ShaderMaterial({
       // the opening between the lids: rounded, a little longer toward the inner corner
       float x = q.x*uSide, ax = abs(x + .03)/(x < 0. ? 1.03 : .97), hx = max(0., 1.-pow(ax, 2.15));
       float mid = mix(-.52, .20, uGlad)*hx - .10*uGlad;
-      float top = mix(mid, (.80 - .05*x)*pow(hx,.80), uLid), bot = mix(mid, -.80*pow(hx,.84), uLid);
+      float top = mix(mid, (.80 - .05*x)*pow(hx,.80)*(1. - uSad*.52*smoothstep(-.75,.75,x)), uLid), bot = mix(mid, -.80*pow(hx,.84), uLid);
       float d = min(top - q.y, q.y - bot), w = fwidth(d) + .004;
       vec2 k = q - uLook*.15; float r = length(k), an = atan(k.y,k.x);
 
@@ -1033,9 +1034,11 @@ let seal, tongue, throat, roofMesh, rimLip, lining; const beard = new THREE.Grou
   const out  = shape([...back, [L.y + .022, L.z - .024], [L.y + .01, L.z + .014], [L.y - .022, L.z + .028], [L.y - .052, L.z + .030], [L.y - .078, L.z + .034]], .062);
   const lip  = shape([...back, [L.y + .02, L.z - .036], [L.y + .017, L.z - .014], [L.y + .012, L.z + .004], [L.y + .008, L.z + .012], [L.y + .003, L.z + .020]], .058);
   const tuck = shape([...back.map(([y, z]) => [y - .008, z]), [jawTop(.525) - .006, .525], [jawTop(.54) - .008, .54], [jawTop(.55) - .009, .55], [jawTop(.555) - .0095, .555], [jawTop(.56) - .01, .56]], .05);
+  const lap  = shape([...back, [L.y + .020, L.z - .020], [L.y + .002, L.z + .040], [L.y - .034, L.z + .092], [L.y - .080, L.z + .128], [L.y - .112, L.z + .104]], .062);
+  const lick = shape([...back, [L.y + .024, L.z - .020], [L.y + .030, L.z + .022], [L.y + .052, L.z + .050], [L.y + .086, L.z + .058], [L.y + .112, L.z + .046]], .056);
   out.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
-  out.morphAttributes.position = [lip.attributes.position, tuck.attributes.position];
-  out.morphAttributes.normal = [lip.attributes.normal, tuck.attributes.normal];
+  out.morphAttributes.position = [lip, tuck, lap, lick].map(g => g.attributes.position);
+  out.morphAttributes.normal = [lip, tuck, lap, lick].map(g => g.attributes.normal);
   const tuv = []; for (let i = 0; i <= R; i++) for (let k = 0; k < S; k++) tuv.push(Math.cos(k/S*Math.PI*2)*.5, 1 - (1 - i/R)**1.7);
   out.setAttribute('uv', new THREE.Float32BufferAttribute(tuv, 2));
   const buds = pebble(16000, 4, 11, 0); buds.repeat.set(2.4, 5);
@@ -1281,8 +1284,8 @@ function growHair(m, perArea, fall = .22) {
   const A = (k, d) => h.setAttribute(k, new THREE.InstancedBufferAttribute(d, 4));
   A('iRoot', root); A('iNor', nor); A('iComb', cmb); A('iMask', msk); A('iBig', cl); A('iSmall', cs); h.instanceCount = count;
   if (P2) { A('iRoot2', root2); for (const [k, d] of [['iNor2', nor2], ['iComb2', cmb2]]) h.setAttribute(k, new THREE.InstancedBufferAttribute(d, 3)); }
-  const mesh = new THREE.Mesh(h, new THREE.ShaderMaterial({ alphaToCoverage: true, side: THREE.DoubleSide, uniforms: { ...m.material.uniforms, uFall: { value: fall }, uPx: PX, uLid: eyeU.uLid, uGlad: eyeU.uGlad, uEye: { value: m.userData.lid || 0 } },
-    vertexShader: `uniform float uFall, uPx, uLid, uGlad, uEye; attribute vec4 iRoot, iNor, iComb, iMask, iBig, iSmall, iRoot2; attribute vec3 iNor2, iComb2; uniform vec2 uWag; uniform vec3 uSwing; uniform float uTime;
+  const mesh = new THREE.Mesh(h, new THREE.ShaderMaterial({ alphaToCoverage: true, side: THREE.DoubleSide, uniforms: { ...m.material.uniforms, uFall: { value: fall }, uPx: PX, uLid: eyeU.uLid, uGlad: eyeU.uGlad, uSad: eyeU.uSad, uEye: { value: m.userData.lid || 0 }, uEyeS: { value: m.userData.side || 1 } },
+    vertexShader: `uniform float uFall, uPx, uLid, uGlad, uSad, uEye, uEyeS; attribute vec4 iRoot, iNor, iComb, iMask, iBig, iSmall, iRoot2; attribute vec3 iNor2, iComb2; uniform vec2 uWag; uniform vec3 uSwing; uniform float uTime;
       varying float vT, vA; varying vec3 vN, vTan, vV; varying vec4 vM; varying vec2 vO; varying vec3 vS; ${OCC} ${POSE} ${HOLE}
       vec4 R0; vec3 N0, C0, NB;
       vec3 J, K, cb; float len;
@@ -1308,7 +1311,7 @@ function growHair(m, perArea, fall = .22) {
         cb = C0;
         if(uEye > 0.){                                                            // lid hair: follows the lids, gone where the eye is open
           vec2 q = iRoot.xy/uEye; float hx = max(0., 1.-pow(abs(q.x), 2.15)), mid = mix(-.52,.20,uGlad)*hx - .10*uGlad;
-          float top = mix(mid, .80*pow(hx,.8), uLid), bot = mix(mid, -.80*pow(hx,.84), uLid), up = q.y > (top+bot)*.5 ? 1. : -1.;
+          float top = mix(mid, .80*pow(hx,.8)*(1. - uSad*.52*smoothstep(-.75,.75,q.x*uEyeS)), uLid), bot = mix(mid, -.80*pow(hx,.84), uLid), up = q.y > (top+bot)*.5 ? 1. : -1.;
           float off = up > 0. ? q.y - top : bot - q.y;
           len *= smoothstep(.09,.22,off); cb = vec3(q.x*.7, up*.75, 0.);
         }
@@ -1355,7 +1358,7 @@ for (const g of eyes) {
   const R = EYE_R*1.3, cap = new THREE.SphereGeometry(R, 40, 16, 0, Math.PI*2, 0, .93); cap.rotateX(Math.PI/2);
   const n = cap.attributes.position.count, A = (k, v) => cap.setAttribute(k, new THREE.Float32BufferAttribute(Array.from({ length: n }, () => v).flat(), v.length));
   cap.translate(0, 0, EYE_R*.33 - R); A('aComb', [0, 0, 0]); A('aMask', [1, .17, 0]); A('aLen', [.040]);
-  const lids = new THREE.Mesh(cap, faceFur.material); lids.userData.lid = EYE_R; g.add(lids); growHair(lids, 60000, .05); g.remove(lids);
+  const lids = new THREE.Mesh(cap, faceFur.material); lids.userData.lid = EYE_R; lids.userData.side = Math.sign(g.position.x); g.add(lids); growHair(lids, 60000, .05); g.remove(lids);
 }
 
 /* ----------------------------------------------------------------- hearts */
@@ -1383,7 +1386,7 @@ function hits(e) {
 }
 function pet(big = true) {
   joy = Math.min(14, joy + (big ? 10 : 1.5)); patAge = 0;
-  if (big && hop > .75 && act.name !== 'climb') hop = 0;
+  if (big && hop > .75 && act.name !== 'climb' && act.name !== 'food') hop = 0;
   for (let i = 0; i < (big ? 4 : 1); i++) setTimeout(heart, i*110);
   hint.classList.add('gone');
   if (act.name === 'idle') begin('pet');
@@ -1405,10 +1408,15 @@ function command(name) {
   if (name === 'run' && act.name === 'run') { begin('home'); show(null); return; }
   if (name === 'climb') {                                       // asleep: wakes. on its way to bed: comes back out. halfway up: the game ends
     if (act.name === 'climb') { if (!wake()) { packClimb(); begin('home'); show(null); say(''); } return; }
-    if (ball.on) putAway();
+    if (ball.on) putAway(); if (E.on) packFood();
     joy = 0; show(name); say(''); placeClimb(); begin('climb'); C.stage = 'bed'; C.t = 0; return;
   }
-  const camped = C.on; if (camped) packClimb();
+  if (name === 'food') {
+    if (act.name === 'food') { packFood(); begin('home'); show(null); say(''); return; }
+    if (C.on) packClimb(); if (ball.on) putAway();
+    joy = 0; show(name); say(''); bringFood(); begin('food'); return;
+  }
+  const camped = C.on || E.on; if (C.on) packClimb(); if (E.on) packFood();
   if (ball.on) putAway();
   joy = name === 'pet' ? joy : 0; show(name); say('');
   if (name === 'ball') { bringBall(); begin('ball'); say('Grab the ball and throw it'); }
@@ -1557,7 +1565,7 @@ const letGo = e => {
 addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true);
 
 canvas.addEventListener('pointermove', e => {
-  const b = onBall(e) || C.on && act.name === 'climb' && ['sleep', 'settle', 'bed'].includes(C.stage) && tapsDen(e); over = hits(e) && !b; canvas.classList.toggle('pet', over || b);
+  const b = onBall(e) || C.on && act.name === 'climb' && ['sleep', 'settle', 'bed'].includes(C.stage) && tapsDen(e) || E.on && tapsPack(e); over = hits(e) && !b; canvas.classList.toggle('pet', over || b);
   if (!down || e.pointerType === 'mouse' && !e.buttons) aim.copy(ndc);
   lastMove = now;
   if (over && !e.buttons && me.lie < .1) { stroke += Math.hypot(e.movementX, e.movementY); if (stroke > 420) { stroke = 0; pet(false); } }
@@ -1565,10 +1573,10 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; canvas.classList.add('drag'); });
 addEventListener('pointerup', e => {
   canvas.classList.remove('drag');
-  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { if (act.name === 'climb' && (tapsDen(e) || hits(e)) && wake()) { /* up it gets */ } else if (hits(e)) pet(); }
+  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { if (act.name === 'climb' && (tapsDen(e) || hits(e)) && wake()) { /* up it gets */ } else if (E.on && tapsPack(e)) pourFood(); else if (hits(e)) pet(); }
   down = null;
 });
-canvas.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (act.name !== 'climb' || !wake()) pet(); } });
+canvas.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!(act.name === 'climb' && wake()) && !pourFood()) pet(); } });
 
 function resize() {
   const w = innerWidth, h = innerHeight, a = w/h;
@@ -1600,7 +1608,7 @@ function head4(x, z, top, stop = .1) {
   return d;
 }
 function think(dt) {
-  if (act.name !== 'ball') wantChomp = 0;
+  if (act.name !== 'ball' && act.name !== 'food') wantChomp = 0;
   act.t += dt; const t = act.t;
   me.wantUp = me.wantV = me.wantTurn = me.wantDip = me.wantCurl = me.gaze = 0;
   me.wantRear = me.wantWave = me.wantSky = me.wantLie = me.wantSleep = 0;
@@ -1635,6 +1643,7 @@ function think(dt) {
   } else if (act.name === 'ball') play(dt);
   else if (act.name === 'foot') foot(dt);
   else if (act.name === 'climb') climb(dt);
+  else if (act.name === 'food') feed(dt);
 }
 // where the mouth is when it stands with its head up, and when it bows to the floor: height, and how far in front of it
 const UP = { y: 1.16, z: .90 }, LOW = { y: .13, z: 1.0 };
@@ -2091,6 +2100,208 @@ function plant() {
   if (!a.off) { a.off = a.jolt ? a.jolt.clone().sub(tmp) : V(); a.offT = a.t; }
   pup.position.copy(tmp).addScaledVector(a.off, ss(.22, 0, a.t - a.offT)); pup.rotation.x = -a.th - (a.tilt || 0)*ss(.22, 0, a.t - a.offT);
 }
+/* ------------------------------------------------------------------ dinner: a food bowl, a water bowl, and a packet that pours */
+const E = { on: false, pop: 0, stage: '', t: 0, n: 0, spot: V(), food: V(), water: V(), pack: V(), look: V(), yaw: 0, pour: -1, out: 0, dip: 0, lap: 0, lick: 0, gape: 0, sad: 0, want: 0, trim: 0, left: 0, shown: 0, target: V(), had: false, bubble: 0 };
+const BOWL = { rim: .25, r: .345, low: .075, r0: .25, r1: .318, water: .195 }, KIB = 96, KR = .040, PACK = { w: .66, h: 1.06 };
+const meal = new THREE.Group(), foodBowl = new THREE.Group(), waterBowl = new THREE.Group(), pack = new THREE.Group(); meal.visible = false; scene.add(meal); meal.add(foodBowl, waterBowl, pack);
+const surf = { uHit: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 0, 9)) }, uL: shared.uL, uTime: shared.uTime };
+{
+  const shade = m => { m.castShadow = m.receiveShadow = true; return m; };
+  const icons = (base, draw) => {                                 // a band of little pictures round the outside
+    const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 192; const c = cv.getContext('2d'); c.fillStyle = base; c.fillRect(0, 0, 2048, 192); c.fillStyle = '#fffaf0';
+    for (let i = 0; i < 8; i++) { c.save(); c.translate(128 + i*256, 100); draw(c); c.restore(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; return t;
+  };
+  const boneIcon = c => { c.beginPath(); c.roundRect(-46, -14, 92, 28, 8); for (const x of [-48, 48]) for (const y of [-15, 15]) { c.moveTo(x + 21, y); c.arc(x, y, 21, 0, 7); } c.fill(); };
+  const dropIcon = c => { c.beginPath(); c.moveTo(0, -56); c.bezierCurveTo(14, -26, 36, -6, 36, 18); c.arc(0, 18, 36, 0, Math.PI); c.bezierCurveTo(-36, -6, -14, -26, 0, -56); c.fill(); };
+  const { rim, r, low, r0, r1 } = BOWL;
+  const bowl = (g, color, inner, draw) => {
+    const P = (x, y) => new THREE.Vector2(x, y);
+    const side = new THREE.LatheGeometry([P(.425, .022), P(.372, rim - .035)], 96), top = new THREE.LatheGeometry([P(.372, rim - .036), P(.366, rim - .012), P(.352, rim), P(.336, rim), P(.324, rim - .012), P(r1, rim - .03), P(lerp(r0, r1, .5), lerp(low, rim, .5)), P(r0 + .012, low + .03), P(r0 - .02, low + .006), P(r0 - .07, low), P(0, low)], 96);
+    const foot = new THREE.LatheGeometry([P(0, .002), P(.42, .002), P(.432, .010), P(.425, .023)], 96);
+    g.add(shade(new THREE.Mesh(side, new THREE.MeshPhysicalMaterial({ map: icons(color, draw), roughness: .24, side: THREE.DoubleSide }))));
+    g.add(shade(new THREE.Mesh(top, gloss(inner, { roughness: .22, clearcoat: 0 })))); g.children[1].castShadow = false; g.add(shade(new THREE.Mesh(foot, gloss('#30343c', { roughness: .8, clearcoat: 0, side: THREE.DoubleSide }))));
+  };
+  bowl(foodBowl, '#e0574b', '#f6efe2', boneIcon); bowl(waterBowl, '#3d8fd1', '#dbeefa', dropIcon);
+  // the water: clear, with rings that run out from the tongue
+  const water = new THREE.Mesh(new THREE.CircleGeometry(lerp(r0, r1, (BOWL.water - low)/(rim - low)) + .006, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: surf,
+    vertexShader: 'varying vec3 w; varying vec2 q; void main(){ q=position.xy; vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
+    fragmentShader: `varying vec3 w; varying vec2 q; uniform vec3 uHit[4]; uniform vec3 uL; uniform float uTime;
+      void main(){ vec2 g = vec2(cos(q.x*13.+uTime*1.3)+cos(q.y*9.-uTime), sin(q.y*12.+uTime*1.1)+cos(q.x*8.+uTime*.8))*.010;
+        for(int i=0;i<4;i++){ vec2 d=q-uHit[i].xy; float r=length(d)+1e-4, a=uHit[i].z, f=a*.42; float e=exp(-pow((r-f)*17.,2.))*exp(-a*2.6)*step(a,2.); g += d/r*sin((r-f)*75.)*e*.55; }
+        vec3 N=normalize(vec3(-g.x,1.,g.y)), V=normalize(cameraPosition-w), H=normalize(V+uL);
+        float F=.03+.6*pow(1.-max(dot(N,V),0.),4.), edge=smoothstep(.22,.30,length(q));
+        vec3 R=reflect(-V,N), sky=mix(vec3(.42,.58,.70),vec3(.93,.97,1.),smoothstep(.1,.95,R.y));
+        vec3 c=mix(vec3(.30,.60,.80),vec3(.55,.80,.92),edge*.6+dot(g,vec2(.7,-.5))*2.2); float s=pow(max(dot(N,H),0.),190.)*1.6;
+        gl_FragColor=vec4(mix(c,sky,F)+s, clamp(.55+F+s+abs(g.x+g.y)*.8,0.,1.));
+        #include <colorspace_fragment>
+      }` }));
+  water.rotation.x = -Math.PI/2; water.position.y = BOWL.water; water.renderOrder = 2; waterBowl.add(water);
+
+  // the packet: soft foil sides, a printed front, open at the top
+  const W = 2048, cv = document.createElement('canvas'); cv.width = W; cv.height = W; const c = cv.getContext('2d'), ui = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+  const grad = c.createLinearGradient(0, 0, 0, W); grad.addColorStop(0, '#f7b23b'); grad.addColorStop(.55, '#f39a2d'); grad.addColorStop(1, '#e97f22'); c.fillStyle = grad; c.fillRect(0, 0, W, W);
+  c.fillStyle = '#7a3413'; c.fillRect(0, 0, W, 120); c.fillStyle = '#fff3dc'; c.fillRect(0, 120, W, 14);
+  { const X = 512; c.save(); c.translate(X, 0); c.scale(.92, 1);
+    c.textAlign = 'center'; c.fillStyle = '#7a3413'; c.font = `900 250px ${ui}`; c.fillText('PUPPY', 0, 450); c.fillStyle = '#fffaf0'; c.font = `900 270px ${ui}`; c.lineWidth = 26; c.strokeStyle = '#7a3413'; c.lineJoin = 'round'; c.strokeText('Bites', 0, 690); c.fillText('Bites', 0, 690);
+    c.fillStyle = '#fff3dc'; c.beginPath(); c.arc(0, 1150, 372, 0, 7); c.fill(); c.lineWidth = 16; c.strokeStyle = '#7a3413'; c.stroke();
+    c.save(); c.beginPath(); c.arc(0, 1150, 364, 0, 7); c.clip(); c.translate(0, 1170);              // its own face on the front
+    const blob = (col, x, y, a, b, t = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, t, 0, 7); c.fill(); };
+    blob('#fffaf1', 0, 330, 190, 130); for (const s of [-1, 1]) blob('#4a2a1a', s*245, 20, 92, 210, s*-.22); blob('#b9743f', 0, -10, 245, 235); blob('#fffaf1', 0, -110, 70, 170); blob('#fffaf1', 0, 110, 165, 125);
+    for (const s of [-1, 1]) { blob('#1b0f0a', s*118, 0, 56, 60); blob('#ffffff', s*118 - 18, -22, 18, 20); } blob('#1c1412', 0, 60, 44, 32); c.strokeStyle = '#4a2a1a'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(-62, 128); c.quadraticCurveTo(-28, 160, 0, 122); c.quadraticCurveTo(28, 160, 62, 128); c.stroke(); blob('#e27d86', 0, 176, 32, 40); c.restore();
+    c.fillStyle = '#7a3413'; c.beginPath(); c.roundRect(-330, 1590, 660, 150, 75); c.fill(); c.fillStyle = '#fff3dc'; c.font = `800 92px ${ui}`; c.fillText('chicken & rice', 0, 1697);
+    c.restore();
+    c.save(); c.translate(1536, 0); c.fillStyle = '#fff3dc'; c.textAlign = 'center'; c.beginPath(); c.roundRect(-340, 420, 680, 1000, 60); c.fill(); c.fillStyle = '#7a3413'; c.font = `900 120px ${ui}`; c.fillText('Woof!', 0, 620); for (let i = 0; i < 7; i++) c.fillRect(-250, 740 + i*82, 500 - (i % 3)*90, 22); c.restore(); }
+  const print = new THREE.CanvasTexture(cv); print.colorSpace = THREE.SRGBColorSpace; print.anisotropy = 8;
+  const foil = new THREE.MeshPhysicalMaterial({ map: print, roughness: .38, clearcoat: .5, clearcoatRoughness: .3 }), lining = new THREE.MeshPhysicalMaterial({ color: '#b9a48a', roughness: .5, side: THREE.BackSide });
+  const H = PACK.h, rows = 44, cols = 40, wide = y => lerp(.50, PACK.w, ss(0, .09, y)) - .012*Math.sin(y*7), deep = y => lerp(lerp(.24, .34, ss(0, .14, y)), .20, ss(.35, H, y));
+  for (const s of [1, -1]) {
+    const g = new THREE.PlaneGeometry(1, 1, cols, rows), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i), a = (1 - u)*Math.PI, y = v*H, co = Math.cos(a), si = Math.sin(a), n = lerp(.62, .85, v), top = ss(.86, 1, v);
+      const x = wide(y)/2*Math.sign(co)*Math.abs(co)**n*(1 - .004*si), crease = .010*Math.sin(y*23 + x*9 + s)*Math.sin(x*17 + y*5)*si + .006*Math.sin(x*60 + y*8)*top*si;
+      p.setXYZ(i, s*x, y + top*.012*Math.sin(x*19 + s) + (v === 0 ? .003 : 0), s*(deep(y)/2*si**n + crease)); uv.setX(i, s > 0 ? clamp(x/wide(y) + .5, .002, .998)*.5 : .5 + clamp(x/wide(y) + .5, .002, .998)*.5);
+    }
+    g.computeVertexNormals(); pack.add(shade(new THREE.Mesh(g, foil)), new THREE.Mesh(g, lining));
+  }
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: '#7a4a26', roughness: .95 })); fill.rotation.x = -Math.PI/2; fill.scale.set(PACK.w*.47, .10, 1); fill.position.y = H*.80; pack.add(fill);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(1, 32), foil); base.rotation.x = Math.PI/2; base.scale.set(.25, .12, 1); base.position.y = .004; pack.add(base);
+}
+/* the food itself: little loose pieces that fall, roll and pile up */
+const kib = Array.from({ length: KIB }, (_, i) => ({ p: V(0, -9, 0), o: V(), q: new THREE.Quaternion(), w: V(), state: 0, t: 0, size: .92 + (i*37 % 17)/100 })), CR = V();       // 0 in the packet, 1 loose, 2 on its way into the mouth
+const kibMesh = (() => {
+  const P = (x, y) => new THREE.Vector2(x, y), a = KR, pill = new THREE.LatheGeometry([P(0, -.40), P(.55, -.52), P(.86, -.40), P(1, 0), P(.86, .40), P(.55, .52), P(.25, .36), P(0, .32)].map(v => v.multiplyScalar(a*1.08)), 14);
+  const s = new THREE.Shape(), L = a*.78, k = a*.50; s.moveTo(-L, -k*.6); s.lineTo(L, -k*.6); s.absarc(L + k*.2, -k*.75, k, Math.PI*1.1, Math.PI*2.3, false); s.absarc(L + k*.2, k*.75, k, -Math.PI*.3, Math.PI*.9, false); s.lineTo(-L, k*.6); s.absarc(-L - k*.2, k*.75, k, Math.PI*.1, Math.PI*1.3, false); s.absarc(-L - k*.2, -k*.75, k, Math.PI*.7, Math.PI*1.9, false);
+  const bone = new THREE.ExtrudeGeometry(s, { depth: a*.45, bevelEnabled: true, bevelSize: a*.12, bevelThickness: a*.16, bevelSegments: 2, curveSegments: 6 }); bone.translate(0, 0, -a*.22);
+  const col = new THREE.Color(), tones = ['#9a5f2f', '#a86a34', '#8a5128', '#b4763c', '#94502c'];
+  return [pill, bone].map((g, j) => { const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .82, color: '#ffffff' }), KIB); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; for (let i = 0; i < KIB; i++) m.setColorAt(i, col.set(tones[(i*7 + j) % 5])); m.visible = false; scene.add(m); return m; });
+})();
+const drops = (() => { const mat = new THREE.MeshPhysicalMaterial({ color: '#cfe8f7', roughness: .05, transparent: true, opacity: .75, clearcoat: 1 }), g = new THREE.SphereGeometry(.013, 12, 8); return Array.from({ length: 12 }, () => { const m = new THREE.Mesh(g, mat); m.visible = false; scene.add(m); return { m, v: V(), on: false }; }); })();
+let nextDrop = 0; const drip = (p, vx = 0, vy = 0, vz = 0) => { const d = drops[nextDrop++ % drops.length]; d.on = d.m.visible = true; d.m.position.copy(p); d.v.set(vx, vy, vz); };
+/* what it is thinking of */
+const bubble = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d'); c.fillStyle = '#ffffff';
+  for (const [x, y, r] of [[256, 190, 130], [150, 200, 88], [362, 200, 88], [205, 120, 84], [310, 120, 84], [200, 270, 80], [316, 270, 80], [118, 392, 30], [74, 452, 18]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+  c.fillStyle = '#9a5f2f'; for (const [x, y] of [[196, 176], [226, 160], [256, 152], [288, 160], [318, 176], [240, 180], [274, 180]]) { c.beginPath(); c.arc(x, y, 21, 0, 7); c.fill(); }
+  c.fillStyle = '#e0574b'; c.beginPath(); c.moveTo(158, 190); c.lineTo(354, 190); c.lineTo(378, 276); c.quadraticCurveTo(380, 288, 366, 288); c.lineTo(146, 288); c.quadraticCurveTo(132, 288, 134, 276); c.closePath(); c.fill();
+  c.fillStyle = '#fffaf0'; c.beginPath(); c.roundRect(226, 230, 60, 20, 6); for (const x of [226, 286]) for (const y of [230, 250]) { c.moveTo(x + 14, y); c.arc(x, y, 14, 0, 7); } c.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); m.center.set(.12, .08); m.visible = false; m.renderOrder = 6; scene.add(m); return m;
+})();
+const mealZoom = () => Math.max(1.26, 4.1/(2.816*Math.max(camera.aspect, .92)))*(E.stage === 'eat' || E.stage === 'drink' ? .90 : 1);
+function bringFood() {
+  axes(); const at = (o, r, a) => o.set(0, 0, 0).addScaledVector(right, r).addScaledVector(away, a), you = Math.atan2(-away.x, -away.z), arc = d => [Math.sin(d), -Math.cos(d)];
+  const S = [-.48, .42], R = 1.04, w = arc(-.38), f = arc(.68);
+  at(E.spot, ...S); at(E.water, S[0] + w[0]*R, S[1] + w[1]*R); at(E.food, S[0] + f[0]*R, S[1] + f[1]*R); at(E.pack, S[0] + f[0]*R + 1.0, S[1] + f[1]*R + .20); at(E.look, .16, .05); E.yaw = you;
+  foodBowl.position.copy(E.food); waterBowl.position.copy(E.water); foodBowl.rotation.y = waterBowl.rotation.y = you + .2; CR.copy(E.food);
+  for (const k of kib) k.state = 0; Object.assign(E, { on: true, stage: 'come', t: 0, n: 0, pour: -1, out: 0, left: 0, lap: 0, lick: 0, gape: 0, dip: 0, trim: 0, had: false });
+}
+function packFood() { E.on = false; E.stage = ''; E.pour = -1; E.gape = E.lap = E.lick = 0; wantChomp = 0; }
+const packBox = new THREE.Box3();
+const tapsPack = e => { if (!E.on || E.pour >= 0 || E.left || ['eat', 'drink'].includes(E.stage)) return false; point(e); return ray.ray.intersectsBox(packBox.setFromObject(pack).expandByScalar(.05)); };
+function pourFood() { if (!E.on || E.pour >= 0 || E.left || ['eat', 'drink'].includes(E.stage)) return false; E.pour = 0; E.out = 0; for (const k of kib) k.state = 0; say(''); return true; }
+const lipW = V(), tiltQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion(), ZED = new THREE.Vector3(0, 0, 1);
+const POUR = { lift: .75, end: 2.75, back: 3.7 };
+/* the packet is picked up, tipped over the bowl, shaken a little, and put back */
+function movePack(dt) {
+  const t = E.pour, up = t < 0 ? 0 : ss(0, POUR.lift, t)*ss(POUR.back, POUR.end + .15, t), tip = t < 0 ? 0 : (ss(.30, 1.05, t)*1.70 + ss(1.05, 2.3, t)*.32)*ss(POUR.end + .55, POUR.end, t) + Math.sin(t*23)*.028*ss(.95, 1.2, t)*ss(POUR.end, POUR.end - .2, t);
+  let nudge = 0; if (t < 0 && E.stage === 'hungry' && E.t > 2.2) { const u = (E.t - 2.2) % 2.6; nudge = u < .6 ? Math.sin(u/.6*Math.PI) : 0; }          // it asks to be tapped
+  yawQ.setFromAxisAngle(tmp.set(0, 1, 0), E.yaw - .16*(1 - up)); tiltQ.setFromAxisAngle(ZED, tip + nudge*.07*Math.sin(E.t*24)); pack.quaternion.copy(yawQ).multiply(tiltQ);
+  lipW.set(-PACK.w/2, PACK.h, 0).applyQuaternion(pack.quaternion);                                    // from its foot to the lip it pours over
+  tmp.copy(E.food).add(tmp2.set(Math.cos(E.yaw), 0, -Math.sin(E.yaw)).multiplyScalar(.21)); tmp.y = .64; tmp.sub(lipW);
+  const k = up; pack.position.lerpVectors(E.pack, tmp, k); pack.position.y = lerp(nudge*.05, tmp.y, k); lipW.add(pack.position);
+  if (t < 0) return; E.pour += dt; renderer.shadowMap.needsUpdate = true;
+  if (E.pour > 1.08) { const want = Math.min(KIB, Math.floor(ss(1.05, 2.55, E.pour)*(KIB + .5)));
+    while (E.out < want) { const b = kib[E.out++], a = E.out*2.399; b.state = 1; b.t = 0; tmp.set(-.02 + Math.random()*.03, .02 + Math.random()*.06, (Math.random() - .5)*.13).applyQuaternion(pack.quaternion); b.p.copy(lipW).add(tmp);
+      tmp.set(-.30 - Math.random()*.25, .28 + Math.random()*.2, (Math.random() - .5)*.25).applyQuaternion(yawQ).multiplyScalar(1); tmp.y = -.5 - Math.random()*.4; b.o.copy(b.p).addScaledVector(tmp, -1/180); b.q.setFromAxisAngle(tmp2.set(Math.sin(a), Math.cos(a), Math.sin(a*2)).normalize(), a); b.w.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(16); E.left++; }
+  }
+  if (E.pour > POUR.back) E.pour = -1;
+}
+let stir = 0;                                                    // how long the food keeps moving after something touched it
+const inWall = y => lerp(BOWL.r0, BOWL.r1, clamp((y - BOWL.low)/(BOWL.rim - BOWL.low)));
+function settle(dt) {
+  if (stir <= 0) return; stir -= dt; renderer.shadowMap.needsUpdate = true; const h = 1/180, steps = Math.max(1, Math.round(dt/h));
+  for (let s = 0; s < steps; s++) {
+    for (const b of kib) if (b.state === 1) { const mv = b.p.distanceTo(b.o); if (mv > .017) b.o.lerp(b.p, 1 - .017/mv); if (b.p.y - b.o.y > .003) b.o.y = b.p.y - .003; const x = b.p.x, y = b.p.y, z = b.p.z; b.p.x += (b.p.x - b.o.x)*.995; b.p.y += (b.p.y - b.o.y)*.997 - 9.8*h*h; b.p.z += (b.p.z - b.o.z)*.995; b.o.set(x, y, z); }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < KIB; i++) { const a = kib[i]; if (a.state !== 1) continue;
+        for (let j = i + 1; j < KIB; j++) { const b = kib[j]; if (b.state !== 1) continue; const dy = b.p.y - a.p.y; if (dy > .073 || dy < -.073) continue; const dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, d2 = dx*dx + dy*dy + dz*dz, R = .0725; if (d2 > R*R || d2 < 1e-9) continue;
+          const d = Math.sqrt(d2), f = (R - d)/d*.42; a.p.x -= dx*f; a.p.y -= dy*f; a.p.z -= dz*f; b.p.x += dx*f; b.p.y += dy*f; b.p.z += dz*f; const g = f*.8; a.o.x -= dx*g; a.o.y -= dy*g; a.o.z -= dz*g; b.o.x += dx*g; b.o.y += dy*g; b.o.z += dz*g;   // they knock, they do not bounce
+          for (const k of ['x', 'y', 'z']) { const m = ((a.p[k] - a.o[k]) - (b.p[k] - b.o[k]))*.09; a.o[k] += m; b.o[k] -= m; } a.hit = b.hit = true; } }
+      for (const b of kib) if (b.state === 1) {
+        const x = b.p.x - CR.x, z = b.p.z - CR.z, r = Math.hypot(x, z), lim = (b.p.y < BOWL.rim + .16 ? inWall(b.p.y) : .9) - KR*.85;
+        if (r > lim) { const k = (r - lim)/r; b.p.x -= x*k; b.p.z -= z*k; b.o.x -= x*k*.7; b.o.z -= z*k*.7; rub(b, .25); }
+        if (b.p.y < BOWL.low + KR*.62) { b.p.y = BOWL.low + KR*.62; if (b.p.y - b.o.y < 0) b.o.y = b.p.y + (b.p.y - b.o.y)*.25; rub(b, .3); }
+      }
+    }
+  }
+  for (const b of kib) if (b.state === 1) { const sp = b.p.distanceTo(b.o)/h; b.w.multiplyScalar(b.hit ? Math.exp(-dt*(sp < .15 ? 30 : 9)) : 1); b.hit = false; const w = b.w.length(); if (w > .02) { tq.setFromAxisAngle(tmp.copy(b.w).divideScalar(w), w*dt); b.q.premultiply(tq); } }
+}
+const rub = (b, k) => { b.o.x += (b.p.x - b.o.x)*k; b.o.z += (b.p.z - b.o.z)*k; b.hit = true; };
+const mat4 = new THREE.Matrix4(), one = V();
+function serve(dt) {
+  const was = E.pop; E.pop = clamp(E.pop + (E.on ? dt*1.7 : -dt*3.2)); E.shown = ease(E.shown, E.sad, 5, dt); if (!E.pop && !was) return;
+  const s = a => { const t = clamp(E.pop*1.5 - a); return t <= 0 ? .001 : Math.max(.001, 1 + 2.2*(t - 1)**3 + 1.2*(t - 1)**2); };
+  meal.visible = E.pop > 0; waterBowl.scale.setScalar(s(0)); foodBowl.scale.setScalar(s(.15)); pack.scale.setScalar(s(.3)); if (was !== E.pop) renderer.shadowMap.needsUpdate = true; denShade.visible = C.pop > 0 || E.pop > 0;
+  movePack(dt); if (E.out && E.pour > 1) stir = 1.6; settle(dt);
+  for (const m of kibMesh) m.visible = E.out > 0 && E.pop > .5;
+  if (kibMesh[0].visible) { kib.forEach((b, i) => {
+      if (b.state === 2) { b.t += dt; b.p.lerp(tmp.copy(bite), 1 - Math.exp(-dt*26)); if (b.t > .13) b.state = 0; }
+      const j = i % 3 ? 0 : 1, k = b.state ? b.size*(b.state === 2 ? 1 - ss(.05, .13, b.t)*.7 : 1) : 0; kibMesh[j].setMatrixAt(i, mat4.compose(b.p, b.q, one.setScalar(k))); kibMesh[1 - j].setMatrixAt(i, mat4.makeScale(0, 0, 0)); });
+    for (const m of kibMesh) m.instanceMatrix.needsUpdate = true; }
+  for (const h of surf.uHit.value) h.z += dt;
+  for (const d of drops) if (d.on) { d.v.y -= 9.8*dt; d.m.position.addScaledVector(d.v, dt); const y = d.m.position.y, over = Math.hypot(d.m.position.x - E.water.x, d.m.position.z - E.water.z) < .30; if (over && y < BOWL.water) { ring(d.m.position); d.on = false; } else if (y < .01) d.on = false; d.m.visible = d.on; }
+  E.bubble = ease(E.bubble, E.on && E.stage === 'hungry' && E.t > .5 && E.pour < 0 ? 1 : 0, 9, dt); bubble.visible = E.bubble > .02;
+  if (bubble.visible) { head.getWorldPosition(bubble.position); axes(); bubble.position.addScaledVector(right, .50); bubble.position.y += .16 + Math.sin(now*1.8)*.02; bubble.scale.setScalar(.80*E.bubble); }
+}
+let nextRing = 0; function ring(p) { tmp2.copy(p).sub(E.water).applyAxisAngle(one.set(0, 1, 0), -waterBowl.rotation.y); surf.uHit.value[nextRing++ % 4].set(tmp2.x, -tmp2.z, 0); }
+/* brings its mouth to a point: small steps and the neck do the reaching */
+function reachFor(p, y, dt, turnTo = p) {
+  const e = wrap(Math.atan2(turnTo.x - me.x, turnTo.z - me.z) - me.h); me.wantTurn = clamp(e*5, -3.4, 3.4); if (Math.abs(e) > .30) { me.wantDip = .10; E.trim = 0; return 9; }
+  E.trim = clamp(E.trim + (bite.y - y)*dt*2.4*ss(.4, .8, me.dip), -.35, .35); me.wantDip = clamp((UP.y - y)/(UP.y - LOW.y) + E.trim, 0, 1.2);
+  const sx = Math.sin(me.h), cz = Math.cos(me.h), dx = p.x - me.x, dz = p.z - me.z, ahead = dx*sx + dz*cz - ((bite.x - me.x)*sx + (bite.z - me.z)*cz), aside = dx*cz - dz*sx;
+  if (me.dip > .35 && Math.abs(ahead) > .045 || ahead > .3) me.wantV = clamp(ahead*4, -.55, .9); me.gaze = 1; me.gazeX = clamp(aside*2.6, -.42, .42); me.gazeY = -.4;
+  return Math.hypot(ahead, bite.y - y);
+}
+function feed(dt) {
+  E.t += dt; const t = E.t, go = s => { E.stage = s; E.t = 0; act.step = 0; E.trim = 0; }, you = controls.getAzimuthalAngle(), face = (h, k = 6) => { const e = wrap(h - me.h); me.wantTurn = clamp(e*k, -5, 5); return Math.abs(e); };
+  const toward = (p, y) => { me.gaze = 1; me.gazeX = clamp(wrap(Math.atan2(p.x - me.x, p.z - me.z) - me.h), -.95, .95); me.gazeY = Math.atan2(y - 1.35, Math.hypot(p.x - me.x, p.z - me.z) - .25); }, atYou = p => { me.gaze = 1; me.gazeX = clamp(wrap(you - me.h), -.9, .9); me.gazeY = p; };
+  let sad = 0, gapeTo = 0, lap = 0, lick = 0; wantChomp = 0; const tongueOut = u => { lick = ss(0, .3, u)*ss(1, .62, u); gapeTo = u > 0 && u < 1 ? .62 : 0; };
+  if (E.stage === 'come') { me.wantUp = 1; const d = Math.hypot(E.spot.x - me.x, E.spot.z - me.z); if (act.step ? face(E.yaw + .22) < .08 : (head4(E.spot.x, E.spot.z, 2.7, .04), d < .10 && (act.step = 1, false))) go(E.pour >= 0 || E.left ? 'watch' : 'hungry'); }
+  else if (E.stage === 'hungry') {                                       // droopy eyes: up at you, down at the empty bowl, a lick of the lips, and up at you again
+    face(E.yaw + .22); sad = 1; const u = t % 5.2; if (u < 2.1) atYou(.16); else if (u < 3.7) toward(E.food, .15); else atYou(.20);
+    if (u > 2.6 && u < 3.3) tongueOut((u - 2.6)/.7); if (u > 4.3 && u < 4.9) tongueOut((u - 4.3)/.6); me.wantDip = u < 2.1 ? .04 : u < 3.7 ? .10 : 0;
+    if (t > 2 && t - dt <= 2) say('Tap the food packet'); if (E.pour >= 0) go('watch');
+  } else if (E.stage === 'watch') {                                      // on its feet, following the food with its eyes
+    me.wantUp = 1; const f = Math.atan2(E.food.x - me.x, E.food.z - me.z); face(f - .12, 4); const d = Math.hypot(E.food.x - me.x, E.food.z - me.z); if (E.pour >= 0) me.wantV = -clamp((1.62 - d)*4, 0, .8); excite = Math.max(excite, .85); if (E.pour >= 0 && E.pour < 1) toward(E.pack, .75); else toward(E.food, .35);
+    const u = (t % 1.5) - .7; if (u > 0) tongueOut(u/.8); if (E.pour < 0 ? E.left > 0 : E.pour > POUR.end + .25) { go('eat'); E.n = 0; }
+  } else if (E.stage === 'eat') eat(dt, t, go, atYou);
+  else if (E.stage === 'drink') {
+    me.wantUp = 1; excite = Math.max(excite, .4); const rest = t > 4.2 && t < 5.1, over = t > 8.2;
+    if (rest || over) { me.wantDip = .22; if (me.dip < .5) atYou(-.05); if (Math.random() < dt*7) drip(tmp.copy(bite).addScaledVector(tmp2.set(0, -1, 0), .07)); if (over && t > 8.8) { go('full'); joy = Math.max(joy, 3.2); patAge = 0; for (let i = 0; i < 5; i++) setTimeout(heart, 500 + i*160); } }
+    else { const near = reachFor(E.water, BOWL.water + .105, dt); if (near < .11 || act.step) { act.step = 1; gapeTo = .66; const k = (E.want += dt*3.3) % 1; lap = ss(0, .32, k)*ss(.72, .40, k); if (k - dt*3.3 < .36 && k >= .36) { tongue.localToWorld(tmp.copy(TIP)); tmp.x += Math.sin(me.h)*.05; tmp.z += Math.cos(me.h)*.05; ring(tmp); if (Math.random() < .5) drip(tmp.setY(BOWL.water + .02), (Math.random() - .5)*.5, .7 + Math.random()*.4, (Math.random() - .5)*.5); } } }
+  } else if (E.stage === 'full') {                                       // sits back, licks its lips clean, very content
+    if (t > .2) face(E.yaw + .12); if (act.step || t > 1.6) me.wantUp = 0; else { me.wantUp = 1; if (t > .3 && Math.abs(wrap(E.yaw + .12 - me.h)) < .1) act.step = 1; } atYou(.03); for (const s of [.5, 1.5, 3.4]) if (t > s && t < s + .75) tongueOut((t - s)/.75);
+    if (t > 3 && t - dt <= 3) say('Tap the packet to feed it again'); if (E.pour >= 0) go('watch'); else if (t > 14) go('hungry');
+  }
+  E.sad = sad; E.gape = gapeTo; E.lap = lap; E.lick = lick;
+}
+/* a mouthful at a time: down with the jaws open, a snap, up a little, chew */
+function eat(dt, t, go, atYou) {
+  me.wantUp = 1; excite = Math.max(excite, .55);
+  if (!act.step) {                                                       // picks the next pieces from the top of the pile
+    const pile = kib.filter(b => b.state === 1); if (!pile.length) { E.left = 0; go('drink'); return; }
+    let best = null, hi = -9; for (const b of pile) { const v = b.p.y - Math.hypot(b.p.x - CR.x, b.p.z - CR.z)*.25 + Math.random()*.03; if (v > hi) { hi = v; best = b; } }
+    E.target.copy(best.p).sub(CR); E.target.y = 0; E.target.clampLength(0, .13).add(CR); E.target.y = best.p.y; act.step = 1; E.t = 0; return;
+  }
+  const y = E.target.y + .035;
+  if (act.step === 1) { const near = reachFor(E.target, y, dt, E.food); if (near < .34) wantChomp = .74; if (near < .06 && chomp > .4 || t > 1.6 && near < 1) { act.step = 2; E.t = 0;
+      const pile = kib.filter(b => b.state === 1).map(b => [b.p.distanceTo(bite) + b.p.distanceTo(E.target)*.6, b]).sort((a, b) => a[0] - b[0]); for (const [, b] of pile.slice(0, pile.length < 14 ? 5 : 7)) { b.state = 2; b.t = 0; } E.left = Math.max(0, pile.length - 7); if (!E.left) E.left = .5; stir = 1.1; E.n++; } }
+  else {                                                                 // chews; now and then it lifts its head to do so and drops a crumb
+    const up = E.n % 4 === 0, long = up ? 1.5 : .58; reachFor(E.target, y + (up ? .34*ss(0, .3, t)*ss(long, long - .3, t) : .17*ss(0, .2, t)), dt, E.food); if (t > .14) wantChomp = up ? .20 + .20*Math.sin((t - .14)*17) : .15 + .15*Math.sin((t - .14)*20);
+    if (up && t > .45 && t - dt <= .45) { const b = kib.find(b => !b.state); if (b) { b.state = 1; b.p.copy(bite); b.p.y -= .06; b.o.copy(b.p); b.w.set(4, 3, 5); stir = 1.1; } }
+    if (t > long) act.step = 0;
+  }
+}
 function wake() { if (!['sleep', 'settle', 'bed'].includes(C.stage)) return false; C.stage = me.lie > .3 ? 'wake' : 'out'; act.step = 0; C.t = 0; say(''); return true; }
 function climb(dt) {
   C.t += dt; const t = C.t, go = s => { C.stage = s; C.t = 0; act.step = 0; }, you = controls.getAzimuthalAngle(), face = (h, k = 6) => { const e = wrap(h - me.h); me.wantTurn = clamp(e*k, -5, 5); return Math.abs(e); };
@@ -2120,10 +2331,10 @@ function climb(dt) {
 /* the camera gives it room to run, and keeps whatever angle you turned it to */
 const sph3 = new THREE.Spherical();
 function follow(dt) {
-  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 2.35 + 1.2*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'climb' ? (climbZoom() - 1)/.62 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
-  const zoom = ease(cam.zoom, 1 + .62*roam, 2.2, dt), lift = ease(cam.lift, act.name === 'climb' ? .16 : .17*roam, 2.2, dt), far = Math.min(1, roam*1.2);
-  const on = act.name === 'climb', y = ease(cam.y, on ? .66 : 0, 2.2, dt);
-  const x = ease(cam.x, on ? C.look.x : me.x*.45*far + GOAL.x*.45*GOAL.pop, 2.5, dt), z = ease(cam.z, on ? C.look.z : me.z*.45*far + GOAL.z*.45*GOAL.pop, 2.5, dt);
+  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 2.35 + 1.2*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'climb' ? (climbZoom() - 1)/.62 : act.name === 'food' ? (mealZoom() - 1)/.62 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
+  const zoom = ease(cam.zoom, 1 + .62*roam, 2.2, dt), lift = ease(cam.lift, act.name === 'climb' ? .16 : act.name === 'food' ? .12 : .17*roam, 2.2, dt), far = Math.min(1, roam*1.2);
+  const on = act.name === 'climb', y = ease(cam.y, on ? .66 : act.name === 'food' ? -.09 : 0, 2.2, dt);
+  const x = ease(cam.x, on ? C.look.x : act.name === 'food' ? E.look.x : me.x*.45*far + GOAL.x*.45*GOAL.pop, 2.5, dt), z = ease(cam.z, on ? C.look.z : act.name === 'food' ? E.look.z : me.z*.45*far + GOAL.z*.45*GOAL.pop, 2.5, dt);
   tmp.copy(camera.position).sub(controls.target); sph3.setFromVector3(tmp); sph3.radius *= zoom/cam.zoom; sph3.phi = clamp(sph3.phi - (lift - cam.lift), .75, 1.53);
   controls.target.x += x - cam.x; controls.target.z += z - cam.z; controls.target.y += y - cam.y; camera.position.copy(controls.target).add(tmp.setFromSpherical(sph3));
   Object.assign(cam, { zoom, lift, x, y, z }); controls.minDistance = cam.base*zoom*.6; controls.maxDistance = cam.base*zoom*1.4;
@@ -2132,7 +2343,7 @@ function follow(dt) {
 function tick(dt) {
   now += dt; shared.uTime.value = now; patAge += dt;
   joy = Math.max(0, joy - dt); hop += dt;
-  think(dt); flying(dt); popClimb(dt); snore();
+  think(dt); flying(dt); popClimb(dt); snore(); serve(dt);
 
   // legs under it first, then off it goes
   me.up = clamp(me.up + clamp((me.wantUp ? 1.02 : -.02) - me.up, -dt*2.6, dt*3.6));
@@ -2253,9 +2464,9 @@ function tick(dt) {
   // spring-driven ears and trailing fur
   const spin = wrap(neck.rotation.y + me.h - py), vyaw = clamp(spin/dt, -9, 9), vup = clamp((y - pr)/dt, -4, 4); py = neck.rotation.y + me.h; pr = y;
   for (const e of ears) {
-    const rest = .26 + happy*.12 + clamp(-vup*.22, -.3, .55) + busy*.12;
+    const rest = .26 - E.shown*.13 + happy*.12 + clamp(-vup*.22, -.3, .55) + busy*.12;
     e.v += ((rest - e.a)*130 - e.v*11)*dt - e.s*vyaw*dt*2; e.a += e.v*dt;
-    e.pivot.rotation.z = e.s*e.a; e.pivot.rotation.x = busy*(.32 + Math.sin(g1 + 1)*.10) - me.dip*.75 + me.sky*.7;
+    e.pivot.rotation.z = e.s*e.a; e.pivot.rotation.x = busy*(.32 + Math.sin(g1 + 1)*.10) - me.dip*(act.name === 'food' ? .45 : .75) + me.sky*.7;
   }
   vx += ((-vyaw*.22 - swingX)*90 - vx*9)*dt; swingX += vx*dt;
   vy += ((-vup*.3 - swingY)*90 - vy*9)*dt; swingY += vy*dt;
@@ -2272,7 +2483,7 @@ function tick(dt) {
 
   // mouth: closed at rest. fun opens it into a pant, which carries on, slows down and settles shut
   const carry = ball.on && ball.state === 'mouth';
-  if (me.wantLie) { puff = 0; burst = false; }
+  if (me.wantLie || act.name === 'food') { puff = 0; burst = bursts = false; }
   else if (joy > 0 || act.name === 'climb' && ['ready', 'air', 'top', 'rest'].includes(C.stage) || act.name === 'hi' || act.name === 'round' && act.t > .5 || act.name === 'run' && act.t > 1 || (act.name === 'ball' || act.name === 'foot') && !ball.wait) {
     const was = bursts && puff > 0; bursts = act.name !== 'hi'; puff = bursts ? 4 : PUFF;
     if (bursts && !was) { burst = true; burstT = 1.2 + Math.random()*.8; }
@@ -2280,8 +2491,8 @@ function tick(dt) {
   else puff = Math.max(0, puff - dt);
   if (carry) { burst = true; burstT = 1.3; }                   // out of breath once the ball is dropped
   else if (bursts && (burstT -= dt) < 0) { burst = !burst && puff > 1; burstT = burst ? 1.1 + Math.random()*1.5 : .7 + Math.random()*1.1; }
-  const panting = bursts ? +(burst && puff > 0) : ss(0, .55, puff/PUFF), effort = bursts ? .9 : puff/PUFF, wide = carry ? .74 : panting;
-  gape += (wide - gape)*(1 - Math.exp(-dt*(wide > gape ? 10 : bursts ? 9 : 3)));
+  const panting = bursts ? +(burst && puff > 0) : ss(0, .55, puff/PUFF), effort = bursts ? .9 : puff/PUFF, wide = carry ? .74 : act.name === 'food' ? E.gape : panting;
+  gape += (wide - gape)*(1 - Math.exp(-dt*(act.name === 'food' ? 16 : wide > gape ? 10 : bursts ? 9 : 3)));
   pantPhase += dt*lerp(4, 12, effort);
   chomp = ease(chomp, wantChomp, wantChomp > chomp ? 16 : 24, dt); clench = ease(clench, carry ? 1 : 0, 22, dt); if (clench < .02) clench = 0; /*bite*/ gape = Math.max(gape, ss(0, .5, chomp));
   const pant = carry ? 0 : (Math.sin(pantPhase)*.5 + .5)*gape*amp*(1 - chomp);
@@ -2297,7 +2508,8 @@ function tick(dt) {
   seal.material.uniforms.uShow.value = ss(.44, .14, open); seal.visible = open < .44;
   beard.rotation.x = Math.max(jaw.rotation.x, 0) + Math.min(jaw.rotation.x, 0)*.28;   // the beard hangs: it only lifts a little as the mouth shuts
   const o1 = ss(.25, .6, gape), o2 = ss(.55, 1, gape)*(1 - pant*.12)*(1 - chomp);   // slides to the lip first, then rolls over it
-  tongue.morphTargetInfluences[1] = 1 - o1; tongue.morphTargetInfluences[0] = o1*(1 - o2);
+  const lk = E.lick, lp = E.lap*(1 - lk), T = tongue.morphTargetInfluences; T[2] = lp; T[3] = lk;
+  T[1] = (1 - o1)*(1 - lp - lk); T[0] = o1*(1 - (act.name === 'food' ? 0 : o2))*(1 - lp - lk);
   tag.rotation.z = Math.sin(now*2.1)*.05*amp + clamp(vyaw*.1, -.3, .3);
 
 
@@ -2306,7 +2518,7 @@ function tick(dt) {
   // eyes
   blink -= dt; if (blink < -.16) blink = Math.random() < .2 ? .12 : 1.8 + Math.random()*3;
   const lid = blink < 0 ? Math.abs(blink + .08)/.08 : 1;
-  eyeU.uLid.value = Math.max(.02, lid*(1 - happy*.97)*(1 - me.asleep)); eyeU.uGlad.value = happy;
+  eyeU.uLid.value = Math.max(.02, lid*(1 - happy*.97)*(1 - me.asleep)); eyeU.uGlad.value = happy; eyeU.uSad.value = E.shown;
   eyeU.uLook.value.set(me.gaze ? 0 : look.x*.8*(1 - busy)*(1 - me.face), me.gaze ? clamp(me.gazeY*.5, -.6, .6) : look.y*.7*(1 - busy)*(1 - me.face));
 
   tu.uSwing.value.set(-Math.cos(tailPhase)*lerp(.05, .4, excite)*amp, 0, 0); // hair drags behind the swing
