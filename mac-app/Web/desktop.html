@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>petStore desktop</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+<style>
+  #home { position: fixed; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .5s; will-change: transform; }
+  body.up #home { opacity: 1; }
+  .edit { opacity: 0; pointer-events: none; transition: opacity .35s; } body.editing .edit { opacity: 1; }
+  #veil { position: fixed; inset: 0; background: #0b16263d; }
+
+  /* the base: a line right across, and everything under it a little darker */
+  #base { position: fixed; left: 0; right: 0; top: 0; height: 100vh; cursor: ns-resize; will-change: transform; }
+  body.editing.base #base { pointer-events: auto; }
+  #base::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#fff4, #fff0 46px); opacity: 1; transition: opacity .3s; }
+  body.place #base::before { opacity: .35; }
+  #base::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: #fff; box-shadow: 0 1px 8px #0b162680; }
+  #grab { position: absolute; left: 0; right: 0; top: -24px; height: 48px; }
+  #knob { position: fixed; right: 7vw; top: 0; cursor: ns-resize; opacity: 0; pointer-events: none; height: 40px; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 9px; border-radius: 20px; background: var(--paper); box-shadow: 0 4px 16px #0b162659; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; transition: box-shadow .2s, opacity .3s; will-change: transform; }
+  #knob.left { right: auto; left: 7vw; } body.editing.base #knob { opacity: 1; pointer-events: auto; }
+  body.dragging.base #knob { box-shadow: 0 8px 26px #0b162680; }
+
+  /* the home: a frame with a handle in every upper corner */
+  #frame { position: fixed; left: 0; top: 0; border: 2px solid #fff; border-radius: 14px; box-shadow: 0 0 0 1px #0b162633, inset 0 0 0 1px #0b162626; cursor: grab; will-change: transform; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  body.editing.place #frame { opacity: 1; pointer-events: auto; } body.dragging #frame { cursor: grabbing; }
+  #frame b { position: absolute; top: -15px; width: 30px; height: 30px; display: grid; place-items: center; } #frame b::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #0b162680; transition: transform .16s; } #frame b:hover::before { transform: scale(1.25); }
+  #frame .l { left: -15px; cursor: nwse-resize; } #frame .r { right: -15px; cursor: nesw-resize; }
+
+  #card { position: fixed; left: 50%; top: 64px; width: 420px; margin-left: -210px; padding: 20px 22px 18px; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 50px #0b162666, 0 0 0 .5px #0b162633; transform: translateY(-14px); transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); }
+  body.editing #card { transform: translateX(var(--aside, 0px)); pointer-events: auto; } body.dragging #card { pointer-events: none; }
+  #card h1 { font-size: 20px; } #card p { margin-top: 5px; }
+  #size { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; } #size > label { overflow: hidden; display: flex; align-items: center; gap: 14px; font-weight: 600; }
+  body.place #size { grid-template-rows: 1fr; opacity: 1; } body:not(.place) #size { visibility: hidden; } #size > label { padding: 0 3px; min-height: 0; line-height: 26px; } #size > label > * { margin-top: 14px; }
+  input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--roof) var(--at, 50%), #17364d26 var(--at, 50%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px #0b162666, 0 0 0 .5px #0b162633; }
+  #card nav { display: flex; align-items: center; gap: 6px; margin-top: 16px; } #card nav span { flex: 1; }
+  #quit { padding: 0 10px; margin-left: -10px; color: var(--soft); font-weight: 500; }
+</style>
+</head>
+<body class="base">
+<div id="veil" class="edit"></div>
+<div id="base" class="edit"><div id="grab"></div></div>
+<canvas id="home" role="img" aria-label="Your pet's home"></canvas>
+<div id="frame" tabindex="-1" aria-label="Your pet's home. Use the arrow keys to move it."><b class="l"></b><b class="r"></b></div>
+<div id="knob" role="slider" tabindex="0" aria-label="Height of the base" aria-orientation="vertical"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l4-4 4 4M2 12l4 4 4-4"/></svg><span id="where"></span></div>
+<div id="card" class="edit" role="dialog" aria-labelledby="title">
+  <h1 id="title"></h1><p id="note"></p>
+  <div id="size"><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of the home"></label></div>
+  <nav><button id="quit">Quit petStore</button><span></span><button id="back"></button><button id="next" class="main"></button></nav>
+</div>
+<script type="module">
+import { House } from './house.js';
+import { Springs, clamp, tell } from './motion.js';
+const $ = id => document.getElementById(id), body = document.body, house = new House($('home'));
+let now = { base: 90, x: .75, size: 260 }, before = null, dock = 0, saved = false, step = 'rest', drag = null;
+
+/* everything in points: base counts up from the bottom edge, x is the middle of the home as a part of the width, size is its height */
+const limits = () => ({ size: [110, Math.min(720, innerHeight*.62)], base: [0, innerHeight*.55] });
+const tidy = s => { const l = limits(), base = clamp(s.base, ...l.base), size = clamp(s.size, l.size[0], Math.min(l.size[1], innerHeight - 40 - base)), half = size*house.ratio/2/innerWidth; return { base, size, x: clamp(s.x, half, 1 - half) }; };
+const s = new Springs({ x: 0, base: 0, size: 200, lift: 0 }, draw).tune('x', 420, 38).tune('base', 420, 38).tune('size', 380, 36).tune('lift', 330, 19);
+function draw(a) {
+  const y = innerHeight - a.base, lift = Math.max(0, a.lift), land = Math.min(0, a.lift);                 // below the floor the home cannot go: it gives a little instead
+  house.draw(Math.max(40, a.size)); house.place(a.x, y - lift, clamp(-land/a.size*.7, 0, .06));
+  $('base').style.transform = `translate3d(0, ${y}px, 0)`;
+  $('knob').style.transform = `translate3d(0, ${clamp(y - 20, 8, innerHeight - 48)}px, 0)`;                 // stays whole and in reach at the very bottom
+  const w = a.size*house.ratio + 28, h = a.size + 20; Object.assign($('frame').style, { width: w + 'px', height: h + 'px', transform: `translate3d(${a.x - w/2}px, ${y - lift - h + 4}px, 0)` });
+}
+function move(to, instantly) {
+  if ('base' in to && !('size' in to)) to.base = Math.min(to.base, innerHeight - 40 - now.size);          // the roof stays on the screen
+  now = tidy({ ...now, ...to }); const v = { x: now.x*innerWidth, base: now.base, size: now.size }; instantly ? s.set(v) : s.go(v);
+  const [a, b] = limits().size, f = (now.size - a)/(b - a); $('range').value = f*1000; $('range').style.setProperty('--at', f*100 + '%');
+  // the card steps aside when the home comes up to it
+  const wide = now.size*house.ratio/2 + 40, mid = v.x - innerWidth/2, close = now.base + now.size + 40 > innerHeight - 64 - $('card').offsetHeight && Math.abs(mid) < 210 + wide;
+  $('card').style.setProperty('--aside', (close ? (mid > 0 ? -1 : 1)*(innerWidth/2 - 234) : 0) + 'px');
+  const onDock = dock > 0 && Math.abs(now.base - dock) < 1; $('where').textContent = onDock ? 'On top of the Dock' : now.base < 1 ? 'Bottom of the screen' : `${Math.round(now.base)} pt high`;
+  $('knob').setAttribute('aria-valuenow', Math.round(now.base)); $('knob').setAttribute('aria-valuetext', $('where').textContent);
+}
+function go(n) {
+  step = n; body.classList.toggle('editing', n !== 'rest'); if (n === 'rest') { body.classList.remove('dragging'); document.activeElement?.blur(); return; }
+  body.classList.toggle('base', n === 'base'); body.classList.toggle('place', n === 'place');
+  $('title').textContent = n === 'base' ? 'Choose the base' : 'Place the home';
+  $('note').textContent = n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag the home left or right. Pull a corner, or use the slider, to change its size.';
+  $('next').textContent = n === 'base' ? 'Next' : 'Done'; $('back').textContent = n === 'base' ? 'Cancel' : 'Back'; $('back').hidden = n === 'base' && !saved;
+  (n === 'base' ? $('knob') : $('frame')).focus({ preventScroll: true });
+}
+const finish = keep => { if (step === 'rest') return; if (keep) saved = true; else move(before); go('rest'); setTimeout(() => tell(keep ? 'save' : 'cancel', now), 380); };
+$('next').onclick = () => step === 'base' ? go('place') : finish(true);
+$('back').onclick = () => step === 'base' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
+
+const magnet = b => dock > 0 && Math.abs(b - dock) < 9 ? dock : b < 9 ? 0 : b;
+function press(e, kind) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { kind, x: e.clientX, y: e.clientY, from: { ...now } }; body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); }
+$('base').onpointerdown = e => { if (step === 'base') { press(e, 'base'); $('knob').focus({ preventScroll: true }); } };
+$('knob').onpointerdown = e => { press(e, 'base'); $('knob').focus({ preventScroll: true }); };
+$('frame').onpointerdown = e => press(e, e.target.className === 'l' ? 'l' : e.target.className === 'r' ? 'r' : 'home');
+addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y, f = drag.from;
+  if (drag.kind === 'base') move({ base: magnet(f.base - dy) });
+  else if (drag.kind === 'home') { move({ x: f.x + dx/innerWidth }); const up = Math.max(0, -dy); s.go({ lift: up/(1 + up/260) }); }
+  else { const side = drag.kind === 'r' ? 1 : -1, grow = (dx*side/house.ratio - dy)/1.6; move({ size: f.size + grow }); const real = now.size - f.size; move({ x: f.x + side*real*house.ratio/2/innerWidth }); }
+});
+const drop = () => { if (!drag) return; drag = null; body.classList.remove('dragging'); s.go({ lift: 0 }); };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+$('range').oninput = e => { const [a, b] = limits().size; move({ size: a + (b - a)*e.target.value/1000 }); };
+addEventListener('keydown', e => {
+  if (step === 'rest') return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (e.key === 'Escape') { if (step === 'place') go('base'); else if (saved) finish(false); }
+  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') $('next').click();
+  else if (arrow && e.target !== $('range')) { e.preventDefault(); step === 'base' ? move({ base: now.base + arrow[1]*k }) : arrow[0] ? move({ x: now.x + arrow[0]*k/innerWidth }) : move({ size: now.size + arrow[1]*k }); }
+});
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('resize', () => move({}, true));
+
+/* called by the app */
+window.petStore = {
+  show(state) { dock = state.dock || 0; saved = !!state.saved; move(state, true); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
+  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', now.x > .5); go('base'); },
+};
+tell('ready');
+if (!window.webkit?.messageHandlers?.petStore) petStore.show({ base: 90, x: .72, size: 260, dock: 78, saved: false, edit: true });   // opened in a browser, to work on it
+</script>
+</body>
+</html>
