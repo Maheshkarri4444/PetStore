@@ -25,7 +25,7 @@
   /* a frame round the thing you are pointing at or moving */
   .thing { position: fixed; left: 0; top: 0; border-radius: 14px; cursor: grab; pointer-events: none; will-change: transform; outline: none; }
   .thing::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #fff; box-shadow: 0 0 0 1px #0b162633, inset 0 0 0 1px #0b162626; opacity: 0; transition: opacity .2s; }
-  body.editing.place .thing { pointer-events: auto; } body.editing.place .thing:is(:hover, :focus-visible, .held)::before { opacity: 1; } body.dragging .thing:not(.held)::before { opacity: 0 !important; } body.dragging .thing { cursor: grabbing; }
+  body:not(.editing) .thing, body.editing.place .thing { pointer-events: auto; } body.editing.place .thing:is(:hover, :focus-visible, .held)::before { opacity: 1; } body.dragging .thing:not(.held)::before { opacity: 0 !important; } body.dragging .thing { cursor: grabbing; }
   .ball { border-radius: 50%; }
 
   #card { position: fixed; left: 50%; top: 64px; width: 420px; margin-left: -210px; padding: 20px 22px 18px; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 50px #0b162666, 0 0 0 .5px #0b162633; transform: translateY(-14px); transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); }
@@ -77,13 +77,15 @@ function frame(t) {
   if (alive || was || drag) requestAnimationFrame(frame); else running = false;
 }
 function paint() {
-  world.render(); if (step === 'rest') return;
-  const { base, scale: k } = world.view, y = innerHeight - base; $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
-  if (step !== 'place') return;
-  world.things.forEach((t, i) => { const goal = t === world.goal, l = t.x - (goal ? t.solidL : t.l), [x, top] = world.spot(l, t.top + t.lift), w = (t.x + t.r - l)*k, tall = Math.max(44, y - top); box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); });
-  world.balls.forEach((b, i) => { const [x, top] = world.spot(b.x, b.y), r = Math.max(16, b.r*k + 5); box(frames[N + i], x - r, top - r, r*2, r*2); });
+  world.render(); const { base, scale: k } = world.view, y = innerHeight - base;
+  if (step !== 'rest') { $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
+  if (step !== 'place') return; }
+  const areas = world.things.map((t, i) => { const l = t.x - (t !== world.goal ? world.L(t) : t.flip > 0 ? t.solidL : t.r), r = t.x + (t !== world.goal ? world.R(t) : t.flip > 0 ? t.r : t.solidL), [x, top] = world.spot(l, t.top + t.lift), w = (r - l)*k, tall = Math.max(44, y - top); return box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); });
+  world.balls.forEach((b, i) => { const [x, top] = world.spot(b.x, b.y), r = Math.max(18, b.r*k + 6); areas.push(box(frames[N + i], x - r, top - r, r*2, r*2)); });
+  if (step === 'rest') { const s = areas.flat().map(Math.round), key = s.join(); if (key !== told) { told = key; tell('areas', { areas: s }); } }          // the app lets clicks through everywhere else
 }
-const box = (el, x, y, w, h) => { el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate3d(${x}px, ${y}px, 0)`; };
+const box = (el, x, y, w, h) => { el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate3d(${x}px, ${y}px, 0)`; return [x, y, w, h]; };
+let told = '';
 
 function move(to, instantly, held = -1) {
   if ('base' in to && !('size' in to)) to.base = Math.min(to.base, innerHeight - 40 - now.size);          // the roof stays on the screen
@@ -103,12 +105,12 @@ function go(n) {
   if (n === 'rest') { body.classList.remove('dragging'); document.activeElement?.blur(); return; }
   body.classList.toggle('base', n === 'base'); body.classList.toggle('place', n === 'place');
   $('title').textContent = n === 'base' ? 'Choose the base' : 'Arrange everything';
-  $('note').textContent = n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag anything left or right. The slider changes the size of everything together. Try throwing a ball onto the steps.';
+  $('note').textContent = n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag things anywhere along the line, in any order. The slider sizes everything together. Pick up a ball and throw it!';
   $('next').textContent = n === 'base' ? 'Next' : 'Done'; $('back').textContent = n === 'base' ? 'Cancel' : 'Back'; $('back').hidden = n === 'base' && !saved;
   (n === 'base' ? $('knob') : $('range')).focus({ preventScroll: true }); wake();
 }
 const cover = on => { whole = on; world.look({ whole }); wake(); };                   // the whole page while arranging, so a ball can fly; afterwards only the strip that is needed
-const settled = () => { if (step !== 'rest') return; if (world.balls.some(b => !b.idle)) setTimeout(settled, 250); else cover(false); };          // balls may finish their flight, and stay where they come to rest
+const settled = () => { if (step !== 'rest' || drag) return; if (running || world.balls.some(b => !b.idle)) setTimeout(settled, 250); else cover(false); };          // balls may finish their flight, and stay where they come to rest
 const finish = keep => {
   if (step === 'rest') return; if (drag) drop(); if (keep) { saved = true; now.things = world.settle(now.things); } else { move(before); }
   go('rest'); setTimeout(() => { tell(keep ? 'save' : 'cancel', now); settled(); }, 380);
@@ -117,21 +119,21 @@ $('next').onclick = () => step === 'base' ? go('place') : finish(true);
 $('back').onclick = () => step === 'base' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
 
 const magnet = b => dock > 0 && Math.abs(b - dock) < 9 ? dock : b < 9 ? 0 : b;
-function press(e, more) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { x: e.clientX, y: e.clientY, from: { ...now }, ...more }; body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); wake(); }
+function press(e, more) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { x: e.clientX, y: e.clientY, from: { ...now }, ...more }; cover(true); body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); wake(); }
 $('base').onpointerdown = e => { if (step === 'base') { press(e, { base: true }); $('knob').focus({ preventScroll: true }); } };
 $('knob').onpointerdown = e => { press(e, { base: true }); $('knob').focus({ preventScroll: true }); };
 frames.forEach((f, i) => f.onpointerdown = e => {
   if (e.button) return; f.classList.add('held');
-  if (i < N) { const x = world.things[i].x; lifted = i; press(e, { thing: i, start: x }); s.go({ lift: calm ? 0 : .10 }); }
+  if (i < N) { const x = world.things[i].x; lifted = i; now.things = world.settle(now.things); press(e, { thing: i, start: x }); s.go({ lift: calm ? 0 : .10 }); }
   else { const b = world.balls[i - N]; press(e, { ball: b }); Object.assign(b, { hold: world.at(e.clientX, e.clientY), idle: false, home: false, still: 0 }); }
 });
 addEventListener('pointermove', e => {
   if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (drag.base) move({ base: magnet(drag.from.base - dy) });
   else if (drag.ball) drag.ball.hold = world.at(e.clientX, e.clientY);
-  else { const xs = world.settle(drag.from.things); xs[drag.thing] = drag.start + dx/scale(now.size); move({ things: xs }, false, drag.thing); }
+  else { const xs = [...drag.from.things]; xs[drag.thing] = drag.start + dx/scale(now.size); move({ things: xs }, false, drag.thing); }
 });
-function drop() { if (!drag) return; if (drag.ball) { const b = drag.ball, v = Math.hypot(b.vx, b.vy), f = Math.min(1, 10/(v || 1)); b.hold = null; b.vx *= f; b.vy *= f; } drag = null; body.classList.remove('dragging'); frames.forEach(f => f.classList.remove('held')); s.go({ lift: 0 }); }
+function drop() { if (!drag) return; if (drag.ball) { const b = drag.ball, v = Math.hypot(b.vx, b.vy), f = Math.min(1, 13/(v || 1)); b.hold = null; b.vx *= f; b.vy *= f; } const moved = drag.thing !== undefined; drag = null; body.classList.remove('dragging'); frames.forEach(f => f.classList.remove('held')); s.go({ lift: 0 }); if (step === 'rest') { if (moved) { now.things = world.settle(now.things); tell('moved', now); } settled(); } }
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 $('range').oninput = e => { const [a, b] = limits().size; move({ size: a + (b - a)*e.target.value/1000 }); };
 addEventListener('keydown', e => {

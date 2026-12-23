@@ -3,26 +3,47 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from './lib/RoundedBoxGeometry.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const LIGHT = V(-.42, 1, .62).normalize();
+export const LIGHT = V(-.38, 1.25, .66).normalize();
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a)*t, ss = (a, b, x) => { const t = clamp((x - a)/(b - a)); return t*t*(3 - 2*t); };
 const gloss = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: .35, clearcoat: 1, clearcoatRoughness: .15, ...o });
 
-// painted wood: boards with a groove between them and a little grain
-const wood = (base, groove, boards, grain) => {
-  const N = 512, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = cv.height = bp.width = bp.height = N; const c = cv.getContext('2d'), b = bp.getContext('2d'), h = N/boards;
-  c.fillStyle = base; c.fillRect(0, 0, N, N); b.fillStyle = '#aaa'; b.fillRect(0, 0, N, N);
-  let s = 5; const rn = () => (s = s*16807 % 2147483647)/2147483647;
-  for (let i = 0; i < boards; i++) {
-    c.fillStyle = `rgba(${rn() < .5 ? '60,30,10' : '255,240,215'},${.02 + rn()*.06})`; c.fillRect(0, i*h, N, h);
-    for (let k = 0; k < grain; k++) { const y = (i + .08 + rn()*.84)*h, a = rn()*N, l = 90 + rn()*300; for (const o of [0, -N]) { c.strokeStyle = `rgba(80,42,16,${.03 + rn()*.07})`; c.lineWidth = .6 + rn()*1.6; c.beginPath(); c.moveTo(a + o, y); c.bezierCurveTo(a + o + l*.3, y + rn()*5 - 2.5, a + o + l*.7, y + rn()*5 - 2.5, a + o + l, y); c.stroke(); } }
-    c.fillStyle = groove; c.fillRect(0, i*h - 1.5, N, 3); b.fillStyle = '#222'; b.fillRect(0, i*h - 2.5, N, 5);
-  }
-  const map = new THREE.CanvasTexture(cv), bump = new THREE.CanvasTexture(bp); map.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [map, bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
-  return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 1.5, roughness: .62, clearcoat: .25, clearcoatRoughness: .5 });
+
+/* ------------------------------------------------------------------ materials, grown from noise */
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0)/4294967296; };
+const noise = (x, y, wx = 1e6, wy = 1e6) => { const X = Math.floor(x), Y = Math.floor(y), f = x - X, g = y - Y, u = f*f*(3 - 2*f), v = g*g*(3 - 2*g), a = ((X % wx) + wx) % wx, b = ((Y % wy) + wy) % wy, c = (a + 1) % wx, d = (b + 1) % wy; return lerp(lerp(hash(a, b), hash(c, b), u), lerp(hash(a, d), hash(c, d), u), v); };
+const cloud = (x, y, wx, wy) => .55*noise(x, y, wx, wy) + .28*noise(x*2 + 5, y*2, wx*2, wy*2) + .17*noise(x*4, y*4 + 9, wx*4, wy*4);
+const rgb = c => { const k = parseInt(c.slice(1), 16); return [k >> 16, k >> 8 & 255, k & 255]; };
+/* paints a picture and its relief point by point: f(u, v) gives [colour, height] */
+const grow = (W, H, f, o = {}, repeat = true) => {
+  const cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H; const c = cv.getContext('2d'), b = bp.getContext('2d'), im = c.createImageData(W, H), ib = b.createImageData(W, H);
+  for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k += 4) { const [col, high] = f(x/W, y/H); im.data[k] = col[0]; im.data[k + 1] = col[1]; im.data[k + 2] = col[2]; ib.data[k] = ib.data[k + 1] = ib.data[k + 2] = high*255; im.data[k + 3] = ib.data[k + 3] = 255; }
+  c.putImageData(im, 0, 0); b.putImageData(ib, 0, 0); const map = new THREE.CanvasTexture(cv), bump = new THREE.CanvasTexture(bp); map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, bump]) { if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; }
+  return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2, roughness: .75, ...o });
 };
-const walls = wood('#e9cda0', 'rgba(110,66,30,.55)', 8, 9), plank = wood('#d9a566', 'rgba(110,62,24,.35)', 3, 16);
-const trim = gloss('#fdf8ee', { roughness: .5, clearcoat: .4 }), inside = new THREE.MeshBasicMaterial({ color: '#4a2f20', side: THREE.BackSide });
+/* real wood: long grain that bends round knots, every board cut from another part of the tree. lap: boards lie over each other like on a house */
+const wood = (dark, light, boards, { lap = false, seed = 0, tint = .16, ...o } = {}) => {
+  const D = rgb(dark), L = rgb(light);
+  return grow(512, 512, (u, v) => {
+    const i = Math.min(boards - 1, Math.floor(v*boards)), f = v*boards - i, r = hash(i + seed, 71), kx = hash(i + seed, 5), ky = .25 + .5*hash(i + seed, 9), dx = Math.abs(((u - kx + 1.5) % 1) - .5)*8, dy = (f - ky)*1.5, knot = r > .45 ? Math.exp(-(dx*dx*5 + dy*dy*14)) : 0;
+    const y = f*1.7 + r*9 + knot*1.1*Math.sign(dy || 1), warp = cloud(u*3, y*1.3 + i*7, 3, 1e6), ring = .5 + .5*Math.sin((y + warp*1.5)*11), fine = noise(u*12, v*330 + i*13, 12, 1e6), pore = noise(u*46, v*512, 46, 1e6);
+    let t = .34 + .22*Math.pow(ring, .7) + .15*fine + .22*warp; if (pore > .88) t -= .09; t -= knot*knot*.85; const k = 1 + (hash(i + seed, 33) - .5)*2*tint, edge = Math.min(f, 1 - f)*1.0;
+    const gap = boards < 2 ? 0 : lap ? ss(.075, 0, 1 - f) : ss(.022, .004, edge), under = lap ? 1 - .42*ss(.26, 0, f) : 1; const m = k*under*(1 - .80*gap);
+    return [[0, 1, 2].map(n => clamp(lerp(D[n], L[n], clamp(t))*m*(n === 2 ? 1 - (k - 1)*.6 : 1), 0, 255)), clamp((lap ? .25 + .5*f : .7) + .05*fine + .04*ring - .6*gap - knot*.06)];
+  }, { roughness: .72, ...o });
+};
+const walls = wood('#9a6535', '#e6bd86', 8, { lap: true, bumpScale: 4 }), plank = wood('#8f5c30', '#dcab70', 4, { seed: 40, tint: .10, roughness: .5, clearcoat: .25, clearcoatRoughness: .45 }), beam = wood('#8b5a2f', '#d6a468', 1, { seed: 60, tint: 0, roughness: .55, clearcoat: .2, clearcoatRoughness: .5 });
+const trim = (() => { const p = rgb('#efe9dc'); return grow(256, 256, (u, v) => { const g = noise(u*5, v*130, 5, 130), n = cloud(u*4, v*4, 4, 4), k = .94 + .025*g + .06*n; return [p.map(c => c*k), .5 + .08*g]; }, { roughness: .55, bumpScale: .8, clearcoat: .12, clearcoatRoughness: .5 }); })();
+/* loops of wool: carpet on the steps, and the bed */
+const wool = (a, b, n, o = {}) => { const A = rgb(a), B = rgb(b); return grow(512, 512, (u, v) => { const X = u*n, Y = v*n + (Math.floor(X) % 2)*.5, dx = X - Math.floor(X) - .5, dy = Y - Math.floor(Y) - .5, h = clamp(1 - (dx*dx + dy*dy)*3.4), r = hash(Math.floor(X), Math.floor(Y) % n), t = clamp(.25 + .6*h + .35*(r - .5) + .3*(cloud(u*5, v*5, 5, 5) - .5)); return [A.map((c, i) => lerp(c, B[i], t)), h*(.7 + .3*r)]; }, { roughness: 1, bumpScale: 5, sheen: .5, sheenRoughness: .7, sheenColor: '#fff4e2', ...o }); };
+/* what everything mirrors: a bright soft window on the upper left, open sky, a warm floor */
+export function daylight() {
+  const s = new THREE.Scene(), flat = (c, k, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide, ...o });
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'varying vec3 p; void main(){ float h = normalize(p).y; vec3 c = mix(vec3(.62,.60,.56), vec3(.50,.62,.80), smoothstep(-.02,.7,h)); c = mix(c, vec3(.20,.16,.13), smoothstep(.04,-.25,h)); gl_FragColor = vec4(c, 1.); }' })));
+  const panel = (w, h, x, y, z, k, c = '#fff6e8') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flat(c, k)); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  panel(7, 6, -8, 9, 7, 11); panel(3, 8, 11, 5, 4, 2.6, '#dbe8ff'); panel(10, 2, 0, 5, -12, 2.4); return s;
+}
 const add = (geo, mat, to, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
 const spread = (g, k) => { const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); uv.setXY(i, (ax > .6 ? p.getZ(i) : p.getX(i))*k, (ay > .6 ? p.getZ(i) : p.getY(i))*k); } return g; };   // boards keep their real size
 
@@ -44,54 +65,56 @@ export function home(den) {
   add(spread(new THREE.ExtrudeGeometry(front, { depth: T, bevelEnabled: false, curveSegments: 40 }), .5), walls, den, 0, 0, d/2 - T);
   add(spread(new THREE.ExtrudeGeometry(gable(), { depth: T, bevelEnabled: false }), .5), walls, den, 0, 0, -d/2);
   for (const s of [-1, 1]) add(spread(new THREE.BoxGeometry(T, eave, d - .01), .5), walls, den, s*(X - T/2), eave/2, 0);
-  for (const s of [-1, 1]) for (const e of [-1, 1]) add(new RoundedBoxGeometry(.13, eave, .13, 3, .03), trim, den, s*(X - .035), eave/2, e*(d/2 - .035));
-  // a dim, warm inside
-  const room = new THREE.Mesh(new THREE.ExtrudeGeometry(gable(), { depth: d - T*2 - .04, bevelEnabled: false }), inside); room.scale.set(.90, .92, 1); room.position.set(0, .008, -d/2 + T + .03); den.add(room);
+  for (const s of [-1, 1]) for (const e of [-1, 1]) add(spread(new RoundedBoxGeometry(.14, eave, .14, 2, .012), .7), trim, den, s*(X - .035), eave/2, e*(d/2 - .035));
+  // inside: the same boards, out of the sun
+  const dim = walls.clone(); dim.side = THREE.BackSide; dim.color.set('#6b4a35'); dim.envMapIntensity = .35;
+  const room = new THREE.Mesh(spread(new THREE.ExtrudeGeometry(gable(), { depth: d - T*2 - .04, bevelEnabled: false }), .5), dim); room.scale.set(.93, .95, 1); room.position.set(0, .02, -d/2 + T + .03); room.receiveShadow = true; den.add(room);
   { // the shade gets deeper toward the top of the doorway
     const g = new THREE.ShapeGeometry(new THREE.Shape(arch(r).getPoints(40)), 1);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying float h; void main(){ h = position.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying float h; void main(){ gl_FragColor = vec4(.045,.022,.012, mix(.05,.72,smoothstep(.25,1.95,h))); }` }));
+      fragmentShader: `varying float h; void main(){ gl_FragColor = vec4(.045,.022,.012, mix(.10,.80,smoothstep(.30,1.95,h))); }` }));
     m.position.z = d/2 - T - .01; m.renderOrder = 3; den.add(m);
   }
   // frame round the door
   const rim = new THREE.Shape(arch(r + .10).getPoints(48)); rim.holes.push(new THREE.Path(arch(r - .015).getPoints(48)));
   add(new THREE.ExtrudeGeometry(rim, { depth: .05, bevelEnabled: true, bevelSize: .018, bevelThickness: .018, bevelSegments: 4 }), trim, den, 0, 0, d/2 - .01);
-  // roof: rows of overlapping boards
-  const slope = Math.atan2(peak - eave, X), long = Math.hypot(X, peak - eave) + .34, rows = 6, deep = d + .5;
-  const reds = ['#b8433b', '#c04b41', '#b23f39', '#bd4840', '#b5423a', '#c14d43'].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .55, clearcoat: .35, clearcoatRoughness: .45 }));
+  // roof: hand split shingles, each with its own colour, width and tilt
+  const slope = Math.atan2(peak - eave, X), long = Math.hypot(X, peak - eave) + .34, rows = 9, deep = d + .5, q = long/rows, reds = ['#94402f', '#7f3327', '#a34c38', '#8a3a2c', '#702b22', '#9b4534', '#ad5a42'];
+  const shake = wood('#a08b80', '#ffffff', 1, { seed: 90, tint: 0, roughness: .86, bumpScale: 4 }), under = new THREE.MeshPhysicalMaterial({ color: '#3b2018', roughness: .9 }), many = [], o3 = new THREE.Object3D(), col = new THREE.Color();
+  let seed = 23; const rn = () => (seed = seed*16807 % 2147483647)/2147483647;
   for (const s of [-1, 1]) {
-    const side = new THREE.Group(); side.position.set(0, peak + .05, 0); side.rotation.z = -s*slope; den.add(side);
-    add(new THREE.BoxGeometry(long - .04, .05, deep - .08), reds[2], side, s*(long/2 - .02), 0, 0);
-    for (let i = 0; i < rows; i++) { const q = long/rows, m = add(new RoundedBoxGeometry(q + .09, .075, deep, 4, .032), reds[i], side, s*((i + .5)*q + .015), .055, 0); m.rotation.z = s*.10; }
+    const side = new THREE.Group(); side.position.set(0, peak + .05, 0); side.rotation.z = -s*slope; den.add(side); add(new THREE.BoxGeometry(long - .05, .045, deep - .06), under, side, s*(long/2 - .02), 0, 0);
+    many.length = 0; for (let i = 0; i < rows; i++) for (let z = -deep/2 - rn()*.12; z < deep/2;) { const w0 = .19 + rn()*.17, a = Math.max(z, -deep/2), b = Math.min(z + w0, deep/2); z += w0; if (b - a > .05) many.push([i, a, b, rn(), rn(), rn()]); }
+    const m = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 1, .02), shake, many.length); m.castShadow = m.receiveShadow = true; m.userData.many = true; side.add(m);
+    many.forEach(([i, a, b, r1, r2, r3], n) => { o3.position.set(s*((i + .5)*q + .03 + (r1 - .5)*.035), .052 + r2*.010, (a + b)/2); o3.scale.set(q + .13, .042 + r3*.018, b - a - .012); o3.rotation.set((r2 - .5)*.03, (r1 - .5)*.03, s*.105); o3.updateMatrix(); m.setMatrixAt(n, o3.matrix); m.setColorAt(n, col.set(reds[Math.floor(r3*7)]).multiplyScalar(.86 + .3*r1)); });
+    // the white boards along the gable
+    for (const e of [-1, 1]) add(spread(new RoundedBoxGeometry(long - .02, .13, .05, 2, .010), .7), trim, side, s*(long/2 - .02), -.045, e*(deep/2 - .045));
   }
-  const ridge = add(new THREE.CapsuleGeometry(.075, deep + .02, 8, 20), reds[4], den, 0, peak + .12, 0); ridge.rotation.x = Math.PI/2;
+  for (let i = 0; i < 11; i++) for (const s of [-1, 1]) { const m = add(new RoundedBoxGeometry(.24, .035, deep/11 + .07, 1, .01), shake.clone(), den, s*.095, peak + .125 + (i % 2)*.006, -deep/2 + (i + .5)*deep/11); m.rotation.set(-.05, 0, -s*slope); m.material.color.set(reds[(i*3 + (s > 0 ? 1 : 0)) % 7]); }
   // a bone above the door
   const bone = new THREE.Shape(), L = .17, k = .062; bone.moveTo(-L, -k*.55); bone.lineTo(L, -k*.55); bone.absarc(L + .03, -k*.85, k, Math.PI*1.1, Math.PI*2.35, false); bone.absarc(L + .03, k*.85, k, -Math.PI*.35, Math.PI*.9, false); bone.lineTo(-L, k*.55); bone.absarc(-L - .03, k*.85, k, Math.PI*.1, Math.PI*1.35, false); bone.absarc(-L - .03, -k*.85, k, Math.PI*.65, Math.PI*1.9, false);
   add(new THREE.ExtrudeGeometry(bone, { depth: .03, bevelEnabled: true, bevelSize: .014, bevelThickness: .014, bevelSegments: 4, curveSegments: 16 }), trim, den, 0, 2.31, d/2 + .01);
-  // its bed
-  const bed = add(new THREE.CylinderGeometry(1, 1.02, .045, 64), new THREE.MeshPhysicalMaterial({ color: '#7f93ad', roughness: .95, sheen: 1, sheenRoughness: .5, sheenColor: '#cfdcec' }), den, 0, .024, .1); bed.scale.set(1.12, .6, 1.0); bed.position.y = .013;
+  // its bed: a soft ring with a cushion
+  const fleece = wool('#b9a78f', '#f3e9d8', 40), cover = wool('#6d7f92', '#a9b8c6', 60, { sheenColor: '#dfe9f4' });
+  const ring = new THREE.TorusGeometry(.78, .19, 22, 72), rp = ring.attributes.position, ruv = ring.attributes.uv; for (let i = 0; i < rp.count; i++) { const k = 1 + .05*Math.sin(Math.atan2(rp.getY(i), rp.getX(i))*14); rp.setXYZ(i, rp.getX(i), rp.getY(i), rp.getZ(i)*k); ruv.setXY(i, ruv.getX(i)*5, ruv.getY(i)*1.3); } ring.computeVertexNormals();
+  const soft = add(ring, fleece, den, 0, .16, .05); soft.rotation.x = -Math.PI/2; soft.scale.set(1.12, 1, .95);
+  const pad = add(new THREE.SphereGeometry(.80, 48, 20, 0, Math.PI*2, 0, Math.PI/2), cover, den, 0, .05, .05); pad.scale.set(1.08, .20, .96);
   touch(den, w, d, .62);
 }
 
 /* ------------------------------------------------------------------ three steps, each one higher by the same amount */
 export const STEP = .60, GAP = 1.62, TABLE = { w: 1.42, d: 1.2, th: .13 };
 export function steps(to, turn) {
-  const paw = (() => {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#f6ead6'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#d98d5f';
-    for (const [x, y, a, b, t] of [[128, 160, 42, 34, 0], [72, 118, 16, 22, -.45], [106, 86, 17, 24, -.12], [150, 86, 17, 24, .12], [184, 118, 16, 22, .45]]) { c.beginPath(); c.ellipse(x, y, a, b, t, 0, 7); c.fill(); }
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-  })();
-  const leg = new THREE.MeshPhysicalMaterial({ color: '#cf9a5c', roughness: .6, clearcoat: .25, clearcoatRoughness: .5 });
-  const felt = new THREE.MeshPhysicalMaterial({ color: '#f6ead6', roughness: .95, sheen: .6, sheenRoughness: .6 }), print = new THREE.MeshPhysicalMaterial({ map: paw, roughness: .95 });
+  const carpet = wool('#8d8577', '#d9cfbd', 46);
   for (let i = 0; i < 3; i++) {
     const g = new THREE.Group(), top = STEP*(i + 1), W = 1.42, D = 1.2, th = .13; g.position.x = (i - 1)*GAP; g.rotation.y = Math.PI/2 + turn; to.add(g);      // x across, z the way up
-    add(spread(new RoundedBoxGeometry(W, th, D, 5, .045), .7), plank, g, 0, top - th/2 - .02, 0);
-    add(new RoundedBoxGeometry(W - .16, .04, D - .16, 4, .018), felt, g, 0, top - .02, 0);
-    const mark = add(new THREE.PlaneGeometry(.46, .46), print, g, 0, top + .0015, 0); mark.rotation.set(-Math.PI/2, 0, Math.PI); mark.castShadow = false;
-    const tall = top - th;
-    for (const x of [-1, 1]) for (const z of [-1, 1]) { const m = add(new THREE.CylinderGeometry(.05, .042, tall, 20), leg, g, x*(W/2 - .13), tall/2, z*(D/2 - .13)); }
-    if (i) for (const z of [-1, 1]) { const m = add(new THREE.CylinderGeometry(.026, .026, W - .26, 14), leg, g, 0, tall*.45, z*(D/2 - .13)); m.rotation.z = Math.PI/2; }
-    if (i) for (const x of [-1, 1]) { const m = add(new THREE.CylinderGeometry(.026, .026, D - .26, 14), leg, g, x*(W/2 - .13), tall*.55, 0); m.rotation.x = Math.PI/2; }
+    add(spread(new RoundedBoxGeometry(W, th - .03, D, 3, .018), .5), plank, g, 0, top - (th - .03)/2 - .03, 0);
+    add(spread(new RoundedBoxGeometry(W - .14, .05, D - .14, 4, .022), .9), carpet, g, 0, top - .024, 0);
+    const tall = top - th, up = (w, h) => { const b = spread(new RoundedBoxGeometry(w, h, w, 2, .010), .6), uv = b.attributes.uv; for (let n = 0; n < uv.count; n++) uv.setXY(n, uv.getY(n), uv.getX(n)); return b; };          // the grain runs along the leg
+    for (const x of [-1, 1]) for (const z of [-1, 1]) add(up(.105, tall), beam, g, x*(W/2 - .12), tall/2, z*(D/2 - .12));
+    for (const z of [-1, 1]) add(spread(new RoundedBoxGeometry(W - .3, .10, .045, 2, .008), .6), beam, g, 0, tall - .05, z*(D/2 - .12)); for (const x of [-1, 1]) add(spread(new RoundedBoxGeometry(.045, .10, D - .3, 2, .008), .6), beam, g, x*(W/2 - .12), tall - .05, 0);
+    if (i) { for (const z of [-1, 1]) add(spread(new RoundedBoxGeometry(W - .3, .06, .04, 2, .008), .6), beam, g, 0, tall*.36, z*(D/2 - .12)); for (const x of [-1, 1]) add(spread(new RoundedBoxGeometry(.04, .06, D - .3, 2, .008), .6), beam, g, x*(W/2 - .12), tall*.44, 0); }
+    touch(g, W - .1, D - .1, .26);
   }
 }
 
@@ -112,10 +135,10 @@ export function bowls(to) {
     const P = (x, y) => new THREE.Vector2(x, y);
     const side = new THREE.LatheGeometry([P(.455, .022), P(.404, rim - .035)], 96), top = new THREE.LatheGeometry([P(.404, rim - .036), P(.398, rim - .012), P(.385, rim), P(.370, rim), P(.358, rim - .012), P(r1, rim - .03), P(lerp(r0, r1, .5), lerp(low, rim, .5)), P(r0 + .012, low + .03), P(r0 - .02, low + .006), P(r0 - .07, low), P(0, low)], 96);
     const foot = new THREE.LatheGeometry([P(0, .002), P(.45, .002), P(.462, .010), P(.455, .023)], 96);
-    g.add(shade(new THREE.Mesh(side, new THREE.MeshPhysicalMaterial({ map: icons(color, draw), roughness: .24, side: THREE.DoubleSide }))));
-    g.add(shade(new THREE.Mesh(top, gloss(inner, { roughness: .22, clearcoat: 0 })))); g.children[g.children.length - 1].castShadow = false; g.add(shade(new THREE.Mesh(foot, gloss('#30343c', { roughness: .8, clearcoat: 0, side: THREE.DoubleSide }))));
+    g.add(shade(new THREE.Mesh(side, new THREE.MeshPhysicalMaterial({ map: icons(color, draw), roughness: .22, clearcoat: .8, clearcoatRoughness: .08, side: THREE.DoubleSide }))));
+    g.add(shade(new THREE.Mesh(top, new THREE.MeshPhysicalMaterial({ color: inner, metalness: 1, roughness: .24 })))); g.children[g.children.length - 1].castShadow = false; g.add(shade(new THREE.Mesh(foot, gloss('#30343c', { roughness: .8, clearcoat: 0, side: THREE.DoubleSide }))));
   };
-  bowl(foodBowl, '#e0574b', '#f6efe2', boneIcon); bowl(waterBowl, '#3d8fd1', '#dbeefa', dropIcon);
+  bowl(foodBowl, '#b83a30', '#d9d9d6', boneIcon); bowl(waterBowl, '#2b6ea8', '#d5dade', dropIcon);
   // the water: clear, with rings that run out from the tongue
   const water = new THREE.Mesh(new THREE.CircleGeometry(lerp(r0, r1, (BOWL.water - low)/(rim - low)) + .006, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uL: { value: LIGHT } },
     vertexShader: 'varying vec3 w; varying vec2 q; void main(){ q=position.xy; vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
@@ -129,6 +152,37 @@ export function bowls(to) {
         #include <colorspace_fragment>
       }` }));
   water.rotation.x = -Math.PI/2; water.position.y = BOWL.water; water.renderOrder = 2; waterBowl.add(water);
+  const pack = new THREE.Group(), PACK = { w: .66, h: 1.06 }; pack.position.set(-.02, 0, -.66); pack.rotation.y = .16; pack.scale.setScalar(1.22); to.add(pack); touch(pack, .62, .30, .55);
+  {
+  // the packet: soft foil sides, a printed front, open at the top
+  const W = 2048, cv = document.createElement('canvas'); cv.width = W; cv.height = W; const c = cv.getContext('2d'), ui = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+  const grad = c.createLinearGradient(0, 0, 0, W); grad.addColorStop(0, '#f7b23b'); grad.addColorStop(.55, '#f39a2d'); grad.addColorStop(1, '#e97f22'); c.fillStyle = grad; c.fillRect(0, 0, W, W);
+  c.fillStyle = '#7a3413'; c.fillRect(0, 0, W, 120); c.fillStyle = '#fff3dc'; c.fillRect(0, 120, W, 14);
+  { const X = 512; c.save(); c.translate(X, 0); c.scale(.92, 1);
+    c.textAlign = 'center'; c.fillStyle = '#7a3413'; c.font = `900 250px ${ui}`; c.fillText('PUPPY', 0, 450); c.fillStyle = '#fffaf0'; c.font = `900 270px ${ui}`; c.lineWidth = 26; c.strokeStyle = '#7a3413'; c.lineJoin = 'round'; c.strokeText('Bites', 0, 690); c.fillText('Bites', 0, 690);
+    c.fillStyle = '#fff3dc'; c.beginPath(); c.arc(0, 1150, 372, 0, 7); c.fill(); c.lineWidth = 16; c.strokeStyle = '#7a3413'; c.stroke();
+    c.save(); c.beginPath(); c.arc(0, 1150, 364, 0, 7); c.clip(); c.translate(0, 1170);              // its own face on the front
+    const blob = (col, x, y, a, b, t = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, t, 0, 7); c.fill(); };
+    blob('#fffaf1', 0, 330, 190, 130); for (const s of [-1, 1]) blob('#4a2a1a', s*245, 20, 92, 210, s*-.22); blob('#b9743f', 0, -10, 245, 235); blob('#fffaf1', 0, -110, 70, 170); blob('#fffaf1', 0, 110, 165, 125);
+    for (const s of [-1, 1]) { blob('#1b0f0a', s*118, 0, 56, 60); blob('#ffffff', s*118 - 18, -22, 18, 20); } blob('#1c1412', 0, 60, 44, 32); c.strokeStyle = '#4a2a1a'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(-62, 128); c.quadraticCurveTo(-28, 160, 0, 122); c.quadraticCurveTo(28, 160, 62, 128); c.stroke(); blob('#e27d86', 0, 176, 32, 40); c.restore();
+    c.fillStyle = '#7a3413'; c.beginPath(); c.roundRect(-330, 1590, 660, 150, 75); c.fill(); c.fillStyle = '#fff3dc'; c.font = `800 92px ${ui}`; c.fillText('chicken & rice', 0, 1697);
+    c.restore();
+    c.save(); c.translate(1536, 0); c.fillStyle = '#fff3dc'; c.textAlign = 'center'; c.beginPath(); c.roundRect(-340, 420, 680, 1000, 60); c.fill(); c.fillStyle = '#7a3413'; c.font = `900 120px ${ui}`; c.fillText('Woof!', 0, 620); for (let i = 0; i < 7; i++) c.fillRect(-250, 740 + i*82, 500 - (i % 3)*90, 22); c.restore(); }
+  const print = new THREE.CanvasTexture(cv); print.colorSpace = THREE.SRGBColorSpace; print.anisotropy = 8;
+  const foil = new THREE.MeshPhysicalMaterial({ map: print, roughness: .38, clearcoat: .5, clearcoatRoughness: .3 }), lining = new THREE.MeshPhysicalMaterial({ color: '#b9a48a', roughness: .5, side: THREE.BackSide });
+  const H = PACK.h, rows = 44, cols = 40, wide = y => lerp(.50, PACK.w, ss(0, .09, y)) - .012*Math.sin(y*7), deep = y => lerp(lerp(.24, .34, ss(0, .14, y)), .20, ss(.35, H, y));
+  for (const s of [1, -1]) {
+    const g = new THREE.PlaneGeometry(1, 1, cols, rows), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i), a = (1 - u)*Math.PI, y = v*H, co = Math.cos(a), si = Math.sin(a), n = lerp(.62, .85, v), top = ss(.86, 1, v);
+      const x = wide(y)/2*Math.sign(co)*Math.abs(co)**n*(1 - .004*si), crease = .010*Math.sin(y*23 + x*9 + s)*Math.sin(x*17 + y*5)*si + .006*Math.sin(x*60 + y*8)*top*si;
+      p.setXYZ(i, s*x, y + top*.012*Math.sin(x*19 + s) + (v === 0 ? .003 : 0), s*(deep(y)/2*si**n + crease)); uv.setX(i, s > 0 ? clamp(x/wide(y) + .5, .002, .998)*.5 : .5 + clamp(x/wide(y) + .5, .002, .998)*.5);
+    }
+    g.computeVertexNormals(); pack.add(shade(new THREE.Mesh(g, foil)), new THREE.Mesh(g, lining));
+  }
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: '#7a4a26', roughness: .95 })); fill.rotation.x = -Math.PI/2; fill.scale.set(PACK.w*.47, .10, 1); fill.position.y = H*.80; pack.add(fill);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(1, 32), foil); base.rotation.x = Math.PI/2; base.scale.set(.25, .12, 1); base.position.y = .004; pack.add(base);
+  }
   // a full bowl: little round biscuits and bones in a heap
   {
     const P = (x, y) => new THREE.Vector2(x, y), a = KR, pill = new THREE.LatheGeometry([P(0, -.40), P(.55, -.52), P(.86, -.40), P(1, 0), P(.86, .40), P(.55, .52), P(.25, .36), P(0, .32)].map(v => v.multiplyScalar(a*1.08)), 14);
@@ -146,7 +200,11 @@ export function bowls(to) {
 }
 
 /* ------------------------------------------------------------------ the balls */
-export const BALL_R = .097, FOOT_R = .42;
+/* light from the upper left, falling off round the ball: the far side and the underside go into shade, whichever way it has rolled */
+const round = (m, mat) => { mat.onBeforeCompile = s => { s.uniforms.uL = { value: LIGHT }; s.fragmentShader = 'uniform vec3 uL;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+    vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix); float lit = smoothstep(-.70, .85, dot(wn, uL)); outgoingLight *= mix(vec3(.24, .26, .34), vec3(1.05), lit); outgoingLight += diffuseColor.rgb*vec3(.10, .085, .065)*smoothstep(-.1, -1., wn.y);
+    #include <opaque_fragment>`); }; return m; };
+export const BALL_R = .17, FOOT_R = .54;
 export function tennisBall() {
   const W = 512, H = 256, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H;
   const g = cv.getContext('2d'), gb = bp.getContext('2d'), im = g.createImageData(W, H), ib = gb.createImageData(W, H), seam = [];
@@ -155,13 +213,17 @@ export function tennisBall() {
     const a = x/W*Math.PI*2, b = y/H*Math.PI, X = -Math.cos(a)*Math.sin(b), Y = Math.cos(b), Z = Math.sin(a)*Math.sin(b);
     let m = -1; for (const q of seam) { const d = q[0]*X + q[1]*Y + q[2]*Z; if (d > m) m = d; }
     const d = Math.acos(Math.min(1, m)), line = ss(.085, .055, d), n = Math.random(), fuzz = .82 + .22*n, k = (y*W + x)*4;
-    im.data[k] = lerp(205*fuzz, 238, line); im.data[k+1] = lerp(220*fuzz, 236, line); im.data[k+2] = lerp(62*fuzz, 222, line); im.data[k+3] = 255;
+    im.data[k] = lerp(188*fuzz, 226, line); im.data[k+1] = lerp(208*fuzz, 226, line); im.data[k+2] = lerp(44*fuzz, 212, line); im.data[k+3] = 255;
     ib.data[k] = ib.data[k+1] = ib.data[k+2] = lerp(150 + 105*n, 70, line); ib.data[k+3] = 255;
   }
   g.putImageData(im, 0, 0); gb.putImageData(ib, 0, 0);
   const map = new THREE.CanvasTexture(cv), bump = new THREE.CanvasTexture(bp); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 64, 40), new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 1.6, roughness: .95, sheen: 1, sheenRoughness: .6, sheenColor: '#e9f58a' }));
-  m.castShadow = m.receiveShadow = true; return m;
+  const felt = new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 1.6, roughness: 1 }), m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R*.955, 48, 28), felt); m.castShadow = m.receiveShadow = true;
+  // a coat of short fuzz: thin layers with fewer hairs the further out they are
+  const S = 256, f = document.createElement('canvas'); f.width = f.height = S; const cf = f.getContext('2d'), id = cf.createImageData(S, S); for (let i = 0; i < S*S; i++) { const v = Math.random()*255; id.data.set([v, v, v, 255], i*4); } cf.putImageData(id, 0, 0);
+  const hair = new THREE.CanvasTexture(f); hair.wrapS = hair.wrapT = THREE.RepeatWrapping; hair.repeat.set(1.6, .8);
+  for (let i = 1; i <= 10; i++) { const h = new THREE.Mesh(m.geometry, new THREE.MeshPhysicalMaterial({ map, alphaMap: hair, alphaTest: .30 + i*.055, roughness: 1, color: new THREE.Color().setScalar(.82 + i*.03) })); h.scale.setScalar(1 + i*.0062); h.receiveShadow = true; m.add(h); }
+  return round(m, felt);
 }
 export function football() {
   // a classic ball: every point belongs to the nearest of 12 black and 20 white panels
@@ -183,47 +245,48 @@ export function football() {
   }
   cx.putImageData(im, 0, 0); const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   // the panels really bulge out and the seams lie deeper, in the shape itself
-  const geo = new THREE.SphereGeometry(1, 224, 144), p = geo.attributes.position, nor = geo.attributes.normal, high = n => { const d = panel(n)[0]; return FOOT_R*(.945 + .055*(1 - (1 - Math.min(1, d/.15))**2.6)); };
+  const geo = new THREE.SphereGeometry(1, 176, 112), p = geo.attributes.position, nor = geo.attributes.normal, high = n => { const d = panel(n)[0]; return FOOT_R*(.962 + .038*(1 - (1 - Math.min(1, d/.12))**2.6)); };
   const v = V(), e1 = V(), e2 = V(), A = V(), B = V(), C = V(), at = (o, d) => { o.copy(d).normalize(); return o.multiplyScalar(high([o.x, o.y, o.z])); }, E = .012;
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize(); e1.set(Math.abs(v.y) > .9 ? 1 : 0, Math.abs(v.y) > .9 ? 0 : 1, 0).cross(v).normalize(); e2.crossVectors(v, e1);
     at(A, C.copy(v).addScaledVector(e1, E)).sub(at(B, C.copy(v).addScaledVector(e1, -E))); const du = A.clone(); at(A, C.copy(v).addScaledVector(e2, E)).sub(at(B, C.copy(v).addScaledVector(e2, -E)));
     du.cross(A).normalize(); nor.setXYZ(i, du.x, du.y, du.z); at(A, v); p.setXYZ(i, A.x, A.y, A.z);
   }
-  const mat = new THREE.MeshPhysicalMaterial({ map, roughness: .40, clearcoat: .5, clearcoatRoughness: .22, envMapIntensity: .7 });
-  // light from the upper left, falling off round the ball: the side turned away and the underside go into shade, whichever way it has rolled
-  mat.onBeforeCompile = s => { s.uniforms.uL = { value: LIGHT }; s.fragmentShader = 'uniform vec3 uL;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
-    vec3 wn = inverseTransformDirection(normal, viewMatrix); float lit = smoothstep(-.62, .92, dot(wn, uL)), rim = pow(1. - clamp(dot(normal, vec3(0., 0., 1.)), 0., 1.), 3.);
-    outgoingLight *= mix(vec3(.20, .23, .32), vec3(1.06), lit)*(1. - .38*rim*(1. - lit)); outgoingLight += vec3(.10, .085, .06)*smoothstep(-.2, -1., wn.y)*rim;
-    outgoingLight += vec3(.34, .33, .30)*pow(clamp(dot(wn, normalize(uL + inverseTransformDirection(vec3(0., 0., 1.), viewMatrix))), 0., 1.), 26.);
-    #include <opaque_fragment>`); };
-  const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m;
+  const leather = grow(256, 256, (u, v) => { let d = 9; const X = u*52, Y = v*52; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const a = Math.floor(X) + i, b = Math.floor(Y) + j, A = (a + 52) % 52, B = (b + 52) % 52; d = Math.min(d, Math.hypot(a + hash(A, B) - X, b + hash(B, A + 7) - Y)); } return [[0, 0, 0], clamp(1 - d)]; }).bumpMap; leather.repeat.set(4, 2);
+  const mat = new THREE.MeshPhysicalMaterial({ map, roughness: .46, clearcoat: .35, clearcoatRoughness: .28, envMapIntensity: .8, bumpMap: leather, bumpScale: .9 });
+  const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return round(m, mat);
 }
 export const under = r => { const g = new THREE.Group(); touch(g, r*1.5, r*1.5, .5, true); return g; };
 
 /* ------------------------------------------------------------------ the goal: a white frame with a real, soft net. its own axes: x along the bar, y up, z into the net */
-export const GOAL = { w: 2.6, h: 1.55, top: .52, deep: 1.15 };
+export const GOAL = { w: 3.0, h: 2.05, top: .72, deep: 1.55 };
 export function goalWithNet(goal) {
-  const { w, h, top, deep } = GOAL, white = gloss('#fbfcfd', { roughness: .3 }), steel = gloss('#d5dde4', { roughness: .4 });
-  const bar = (a, b, r, mat) => { const A = V(...a), B = V(...b), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, A.distanceTo(B), 6, 18), mat); m.position.copy(A).add(B).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize()); m.castShadow = m.receiveShadow = true; goal.add(m); };
-  const X = w/2, R = .045;
-  for (const s of [-1, 1]) { bar([s*X, R, 0], [s*X, h, 0], R, white); bar([s*X, h, 0], [s*X, h - .02, top], .016, steel); bar([s*X, h - .02, top], [s*X, .018, deep], .016, steel); bar([s*X, .018, 0], [s*X, .018, deep], .016, steel); }
-  bar([-X, h, 0], [X, h, 0], R, white); bar([-X, .018, deep], [X, .018, deep], .016, steel); bar([-X, h - .02, top], [X, h - .02, top], .012, steel);
-  // the cords: a repeating diamond, drawn once
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.lineCap = 'round';
-  for (const [col, wide] of [['rgba(150,170,188,.9)', 12], ['#ffffff', 8]]) { c.strokeStyle = col; c.lineWidth = wide; for (const o of [-128, 0, 128]) { c.beginPath(); c.moveTo(o - 8, -8); c.lineTo(o + 136, 136); c.moveTo(o + 136, -8); c.lineTo(o - 8, 136); c.stroke(); } }
-  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: .92 }), CELL = .17;
-  const sheet = (f, su, sv, nu, nv) => {
-    const g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position, uv = g.attributes.uv, q = V();
-    for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = uv.getY(i); f(u, v, q); p.setXYZ(i, q.x, q.y, q.z); uv.setXY(i, u*su/CELL, v*sv/CELL); }
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 2; m.userData.rest = p.array.slice(); m.userData.pin = Float32Array.from({ length: p.count }, (_, i) => { const u = i % (nu + 1)/nu, v = Math.floor(i/(nu + 1))/nv; return Math.min(1, 16*u*(1 - u)*v*(1 - v)*1.4); }); goal.add(m); return m;
+  const { w, h, top, deep } = GOAL, paint = grow(128, 128, (u, v) => { const k = .93 + .07*cloud(u*4, v*4, 4, 4); return [[244*k, 245*k, 243*k], cloud(u*16, v*16, 16, 16)]; }, { roughness: .38, bumpScale: .4, clearcoat: .5, clearcoatRoughness: .25 }), steel = new THREE.MeshPhysicalMaterial({ color: '#c9ced2', metalness: .85, roughness: .38 });
+  const bar = (a, b, r, mat) => { const A = V(...a), B = V(...b), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, A.distanceTo(B), 8, 24), mat); m.position.copy(A).add(B).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize()); m.castShadow = m.receiveShadow = true; goal.add(m); };
+  const X = w/2, R = .068, r = .030;
+  for (const s of [-1, 1]) { bar([s*X, R, 0], [s*X, h, 0], R, paint); bar([s*X, h, 0], [s*X, h - .02, top], r, steel); bar([s*X, h - .02, top], [s*X, r, deep], r, steel); bar([s*X, r, 0], [s*X, r, deep], r, steel); }
+  bar([-X, h, 0], [X, h, 0], R, paint); bar([-X, r, deep], [X, r, deep], r, steel); bar([-X, h - .02, top], [X, h - .02, top], r*.8, steel);
+  // the net: real cords, knotted where they cross, hanging a little loose
+  const cord = new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: .92 }), CELL = .205, thick = .0135, SIDES = 6, P = V(), Q = V(), T = V(), N = V(), B = V();
+  const sheet = (f, su, sv) => {
+    const pos = [], nor = [], pin = [], idx = [];
+    for (const way of [-1, 1]) for (let c = way < 0 ? 0 : -sv; c < (way < 0 ? su + sv : su); c += CELL) {          // slanted lines a = c + way*b across the sheet
+      const line = []; for (let k = 0; k*CELL/6 <= sv + 1e-6; k++) { const b = Math.min(sv, k*CELL/6), a = c + way*b; if (a >= -1e-6 && a <= su + 1e-6) line.push([a/su, b/sv, k]); } if (line.length < 2) continue;
+      const base = pos.length/3; line.forEach(([u, v, k], i) => {
+        f(u, v, P); const o = line[i ? i - 1 : 1]; f(o[0], o[1], Q); T.copy(P).sub(Q).multiplyScalar(i ? 1 : -1).normalize(); N.set(.31, .52, .80).cross(T).normalize(); B.crossVectors(T, N);
+        const near = k % 3 === 0 ? 1.75 : 1, q = thick*near;
+        for (let n = 0; n < SIDES; n++) { const g = n/SIDES*Math.PI*2, cx = Math.cos(g), sy = Math.sin(g), a = N.x*cx + B.x*sy, b = N.y*cx + B.y*sy, d = N.z*cx + B.z*sy; pos.push(P.x + a*q, P.y + b*q, P.z + d*q); nor.push(a, b, d); pin.push(Math.min(1, 16*u*(1 - u)*v*(1 - v)*1.4)); }
+        if (i) for (let n = 0; n < SIDES; n++) { const a = base + (i - 1)*SIDES + n, b = base + (i - 1)*SIDES + (n + 1) % SIDES; idx.push(a, b, a + SIDES, b, b + SIDES, a + SIDES); }
+      });
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, cord); m.castShadow = m.receiveShadow = true; m.userData.many = true; m.userData.rest = g.attributes.position.array.slice(); m.userData.pin = Float32Array.from(pin); goal.add(m); return m;
   };
-  const sag = (u, v) => .07*Math.sin(u*Math.PI)*Math.sin(v*Math.PI);
+  const sag = (u, v) => .13*Math.sin(u*Math.PI)*Math.sin(Math.pow(v, .8)*Math.PI);
   const nets = [
-    sheet((u, v, q) => q.set((u - .5)*w, v*(h - .02), lerp(deep, top, v) + sag(u, v)), w, Math.hypot(h, deep - top), 34, 22),
-    sheet((u, v, q) => q.set((u - .5)*w, h - .01 - sag(u, v), v*top), w, top, 24, 6),
-    ...[-1, 1].map(s => sheet((u, v, q) => q.set(s*(w/2 + sag(u, v)*.5), v*(h - .02), u*lerp(deep, top, v)), (deep + top)/2, h, 14, 18)),
+    sheet((u, v, q) => q.set((u - .5)*w, v*(h - .02) + .02, lerp(deep, top, v) + sag(u, v)), w, Math.hypot(h, deep - top)),
+    sheet((u, v, q) => q.set((u - .5)*w, h - .01 - sag(u, v)*.8, v*top), w, top),
+    ...[-1, 1].map(s => sheet((u, v, q) => q.set(s*(w/2 + sag(u, v)*.5), v*(h - .02) + .02, u*lerp(deep, top, v)), (deep + top)/2, h)),
   ];
 { // soft shade on the floor below the frame
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'), size = GOAL.w + 1, S = 256/size, L = .5*S, T = (size - GOAL.deep)/2*S;

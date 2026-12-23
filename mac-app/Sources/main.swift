@@ -65,6 +65,7 @@ final class PageView: WKWebView, WKScriptMessageHandler, WKNavigationDelegate {
     func open() { load(URLRequest(url: URL(string: "petstore://app/\(page)")!)) }
     func close() { configuration.userContentController.removeAllScriptMessageHandlers(); heard = { _, _ in } }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var needsPanelToBecomeKey: Bool { false }                                       // throwing a ball never takes the keyboard away from what you are typing in
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard let body = m.body as? [String: Any], let name = body["name"] as? String else { return }
@@ -81,22 +82,24 @@ final class PageView: WKWebView, WKScriptMessageHandler, WKNavigationDelegate {
 // MARK: - The desktop
 
 /// One see-through window over the whole screen. It lies on the desktop, behind every other window, and lets all clicks through;
-/// while the home is being placed it comes to the front.
-final class Desktop: NSWindow {
+/// while the home is being placed it comes to the front. Only the things on it can be grabbed with the mouse, and that never takes you out of the app you are in.
+final class Desktop: NSPanel {
     private var view: PageView!
     private(set) var placing = false
-    private var ready = false, hidden: [NSRunningApplication] = []
+    private var ready = false, hidden: [NSRunningApplication] = [], areas: [NSRect] = [], watch: [Any] = []
     var saved: () -> Void = {}, cancelled: () -> Void = {}
 
     init(on screen: NSScreen) {
-        super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        isOpaque = false; backgroundColor = .clear; hasShadow = false; isReleasedWhenClosed = false; animationBehavior = .none
+        super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false; backgroundColor = .clear; hasShadow = false; isReleasedWhenClosed = false; animationBehavior = .none; hidesOnDeactivate = false; isFloatingPanel = false; becomesKeyOnlyIfNeeded = true; acceptsMouseMovedEvents = true
         title = "petStore home"; isExcludedFromWindowsMenu = true
         view = PageView("desktop.html", frame: NSRect(origin: .zero, size: screen.frame.size)); contentView = view
         view.heard = { [weak self] in self?.heard($0, $1) }
         // it belongs to the desktop itself, like a window there: so it is seen while swiping between screens, and never on top of a fullscreen app
         collectionBehavior = [.stationary, .ignoresCycle, .fullScreenNone]
         lie(); setFrame(screen.frame, display: false); orderFrontRegardless()
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseUp]
+        watch = [NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in self?.feel() }, NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] e in DispatchQueue.main.async { self?.feel() }; return e }].compactMap { $0 }
     }
     override var canBecomeKey: Bool { placing }
     override var canBecomeMain: Bool { placing }
@@ -104,6 +107,12 @@ final class Desktop: NSWindow {
 
     private func lie() {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1); ignoresMouseEvents = true
+    }
+    /// Takes the mouse only while it is over one of the things; everywhere else the desktop below is as usual.
+    func feel(at p: NSPoint = NSEvent.mouseLocation) {
+        guard !placing, NSEvent.pressedMouseButtons == 0 else { return }
+        let here = NSPoint(x: p.x - frame.minX, y: frame.maxY - p.y), over = areas.contains { $0.contains(here) }
+        if ignoresMouseEvents == over { ignoresMouseEvents = !over }
     }
     private var state: [String: Any] {
         let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock > 0 ? dock : 48, size: min(230, frame.height*0.25))
@@ -115,6 +124,8 @@ final class Desktop: NSWindow {
         case "save":
             guard let b = body["base"] as? Double, let s = body["size"] as? Double else { return }
             Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double]); Memory.screen = screen?.id; rest(); saved()
+        case "moved": if !placing, var s = Memory.spot, let t = body["things"] as? [Double] { s.things = t; Memory.spot = s }          // dragged on the desktop itself
+        case "areas": let a = body["areas"] as? [Double] ?? []; areas = stride(from: 0, to: a.count - 3, by: 4).map { NSRect(x: a[$0], y: a[$0 + 1], width: a[$0 + 2], height: a[$0 + 3]) }; feel()
         case "cancel": rest(); cancelled()
         case "quit": NSApp.terminate(nil)
         default: break
