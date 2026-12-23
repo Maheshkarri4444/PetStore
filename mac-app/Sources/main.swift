@@ -13,6 +13,7 @@ enum Memory {
         get { store.data(forKey: "spot").flatMap { try? JSONDecoder().decode(Spot.self, from: $0) } }
         set { store.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "spot") }
     }
+    static var startsFrom: String? { get { store.string(forKey: "startsFrom") } set { store.set(newValue, forKey: "startsFrom") } }
     static var screen: String? { get { store.string(forKey: "screen") } set { store.set(newValue, forKey: "screen") } }
 }
 
@@ -83,7 +84,7 @@ final class PageView: WKWebView, WKScriptMessageHandler, WKNavigationDelegate {
 final class Desktop: NSWindow {
     private var view: PageView!
     private(set) var placing = false
-    private var ready = false, hidden: [NSRunningApplication] = [], previous: NSRunningApplication?
+    private var ready = false, hidden: [NSRunningApplication] = []
     var saved: () -> Void = {}, cancelled: () -> Void = {}
 
     init(on screen: NSScreen) {
@@ -92,6 +93,8 @@ final class Desktop: NSWindow {
         title = "petStore home"; isExcludedFromWindowsMenu = true
         view = PageView("desktop.html", frame: NSRect(origin: .zero, size: screen.frame.size)); contentView = view
         view.heard = { [weak self] in self?.heard($0, $1) }
+        // it belongs to the desktop itself, like a window there: so it is seen while swiping between screens, and never on top of a fullscreen app
+        collectionBehavior = [.stationary, .ignoresCycle, .fullScreenNone]
         lie(); setFrame(screen.frame, display: false); orderFrontRegardless()
     }
     override var canBecomeKey: Bool { placing }
@@ -100,7 +103,6 @@ final class Desktop: NSWindow {
 
     private func lie() {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1); ignoresMouseEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
     }
     private var state: [String: Any] {
         let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock > 0 ? dock : 48, x: 0.78, size: min(280, frame.height*0.3))
@@ -119,15 +121,24 @@ final class Desktop: NSWindow {
     }
 
     func place() {
-        guard !placing else { makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        placing = true
-        // put the other windows away meanwhile, so the desktop itself can be seen
-        previous = NSWorkspace.shared.frontmostApplication
-        hidden = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isHidden && $0 != .current }
-        hidden.forEach { $0.hide() }
-        level = .popUpMenu; ignoresMouseEvents = false; collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        takeKeys(); for wait in [0.15, 0.5] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.takeKeys() } }          // the system may still be busy hiding the others
-        if ready { view.call("show", state) }
+        guard !placing else { return takeKeys() }
+        placing = true; level = .popUpMenu; ignoresMouseEvents = false
+        NSApp.setActivationPolicy(.regular)                  // as an ordinary app it makes the system leave a fullscreen app and slide over to the desktop
+        takeKeys(); arrive(tries: 40)
+    }
+    /// Waits until the desktop is in front, then clears it and brings in the line and the card.
+    private func arrive(tries: Int) {
+        guard placing else { return }
+        takeKeys()
+        if !isOnActiveSpace, tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.arrive(tries: tries - 1) }; return }
+        clearDesktop(); if ready { view.call("show", state) }
+        for wait in [0.3, 0.8] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.clearDesktop(); self?.takeKeys() } }          // a window may still have been on its way
+    }
+    /// Puts away every app that has a window on this desktop. Fullscreen apps on their own screens are left alone.
+    private func clearDesktop() {
+        guard placing, isOnActiveSpace, let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
+        let owners = Set(list.filter { (0..<20).contains($0[kCGWindowLayer as String] as? Int ?? -1) }.compactMap { $0[kCGWindowOwnerPID as String] as? pid_t })
+        for a in NSWorkspace.shared.runningApplications where owners.contains(a.processIdentifier) && a != .current && a.activationPolicy == .regular && !a.isHidden { a.hide(); if !hidden.contains(a) { hidden.append(a) } }
     }
     private func takeKeys() {
         guard placing, !(isKeyWindow && NSApp.isActive) else { return }
@@ -136,10 +147,11 @@ final class Desktop: NSWindow {
     private func rest() {
         guard placing else { return }
         placing = false; lie(); orderFrontRegardless(); letOthersBack()
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(options: [])          // stay on the desktop, to see the home standing there
+        NSApp.setActivationPolicy(.accessory)
     }
     func letOthersBack() {
         hidden.filter { !$0.isTerminated }.forEach { $0.unhide() }; hidden = []
-        if let p = previous, p != .current, !p.isTerminated { p.activate(options: []) }; previous = nil
     }
     func fit(_ screen: NSScreen) { guard frame != screen.frame || !placing else { return }; setFrame(screen.frame, display: true); if ready, Memory.spot != nil, !placing { view.call("show", state) } }
 }
@@ -152,7 +164,7 @@ final class Welcome: NSWindow, NSWindowDelegate {
         let size = NSSize(width: 660, height: 610)
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         title = "petStore"; titleVisibility = .hidden; titlebarAppearsTransparent = true; isMovableByWindowBackground = true; isReleasedWhenClosed = false
-        backgroundColor = NSColor(red: 0.992, green: 0.976, blue: 0.945, alpha: 1); appearance = NSAppearance(named: .aqua)
+        backgroundColor = NSColor(red: 0.992, green: 0.976, blue: 0.945, alpha: 1); appearance = NSAppearance(named: .aqua); collectionBehavior = [.managed, .fullScreenNone]
         standardWindowButton(.miniaturizeButton)?.isHidden = true; standardWindowButton(.zoomButton)?.isHidden = true
         view = PageView("welcome.html", frame: NSRect(origin: .zero, size: size)); contentView = view; delegate = self; alphaValue = 0; center()
         view.heard = { [weak self] name, _ in
@@ -188,7 +200,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func greet() {
         NSApp.setActivationPolicy(.regular)
-        let w = Welcome { [weak self] in self?.welcome = nil; NSApp.setActivationPolicy(.accessory); self?.showDesktop(underPointer: true); self?.desktop?.place() }
+        let w = Welcome { [weak self] in self?.welcome = nil; self?.showDesktop(underPointer: true); self?.desktop?.place() }
         welcome = w; w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     private var homeScreen: NSScreen? { NSScreen.screens.first { $0.id == Memory.screen } ?? NSScreen.screens.first }
@@ -201,8 +213,10 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// Makes sure petStore starts together with the Mac, unless that was switched off in System Settings.
     private func openAtLogin() {
-        guard ![.enabled, .requiresApproval].contains(SMAppService.mainApp.status), ProcessInfo.processInfo.environment["PETSTORE_TEST"] == nil else { return }
-        do { try SMAppService.mainApp.register() } catch { NSLog("petStore: could not be added to the login items: \(error.localizedDescription)") }
+        let item = SMAppService.mainApp, here = Bundle.main.bundlePath, moved = Memory.startsFrom != here
+        guard ProcessInfo.processInfo.environment["PETSTORE_TEST"] == nil, item.status != .requiresApproval, item.status != .enabled || moved else { return }
+        if item.status == .enabled { try? item.unregister() }          // it was moved, to Applications for one: start it from its new place
+        do { try item.register(); Memory.startsFrom = here } catch { NSLog("petStore: could not be added to the login items: \(error.localizedDescription)") }
     }
     private var openedAtLogin: Bool {
         if CommandLine.arguments.contains("--at-login") { return true }
