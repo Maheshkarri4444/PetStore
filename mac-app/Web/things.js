@@ -98,7 +98,7 @@ export function home(den) {
   for (const s of [-1, 1]) add(new THREE.SphereGeometry(.022, 14, 10), gloss('#d9b36a', { metalness: .8, roughness: .3 }), board, s*.70, .10, .045);
   den.userData.name = text => {
     board.visible = !!text; const c = face.getContext('2d'); c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.textBaseline = 'middle'; let size = 214; const font = () => { c.font = `800 ${size}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`; }; font(); while (size > 60 && c.measureText(text).width > 890) { size -= 4; font(); }
-    c.fillStyle = '#fff3dc'; c.fillText(text, 512, 141); c.fillStyle = '#4a2410'; c.fillText(text, 512, 135); ink.needsUpdate = true;
+    c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#4a2410'; c.strokeText(text, 512, 140); c.fillStyle = '#ffffff'; c.fillText(text, 512, 135); ink.needsUpdate = true;
   };
   den.userData.words = words;
   // its bed: a soft ring with a cushion

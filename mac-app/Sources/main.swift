@@ -16,7 +16,7 @@ enum Memory {
     }
     /// Which pet lives here, and what it is called.
     static var pet: String? { get { store.string(forKey: "pet") } set { store.set(newValue, forKey: "pet") } }
-    static var name: String? { get { store.string(forKey: "name") } set { store.set(newValue.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(12)) }, forKey: "name") } }
+    static var name: String? { get { store.string(forKey: "name").map { String($0.prefix(5)) } } set { store.set(newValue.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(5)) }, forKey: "name") } }
     static var startsFrom: String? { get { store.string(forKey: "startsFrom") } set { store.set(newValue, forKey: "startsFrom") } }
     static var screen: String? { get { store.string(forKey: "screen") } set { store.set(newValue, forKey: "screen") } }
 }

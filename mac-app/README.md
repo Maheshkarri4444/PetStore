@@ -2,7 +2,7 @@
 
 A home and a playground for your pet, on the desktop, behind all windows. Native Swift (AppKit) with a see-through web view that draws the 3D home. Works offline. macOS 13 or newer, Apple silicon and Intel.
 
-**The pet:** click the home and it goes in to sleep, or comes out, stretches and says hi. Click the pet to pet it. Throw a ball and it plays. After about an hour awake it asks for food: click the packet.
+**The pet:** click the home and it goes in to sleep, or comes out, stretches and says hi. Click the pet to pet it. Throw a ball and it plays. Left alone it finds things to do: play, stroll, drink, nap anywhere, or ask to be petted. After about an hour awake it asks for food: click the packet.
 
 **Build:** `./build.sh` makes `dist/petStore.app` and `dist/petStore.dmg`. It needs only Apple's Command Line Tools.
 

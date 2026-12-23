@@ -70,7 +70,7 @@
   <h1 id="title"></h1>
   <div id="tabs" role="tablist" aria-label="Settings"><button role="tab" id="tab-pet" aria-controls="pet">Pet</button><button role="tab" id="tab-home" aria-controls="size">Home</button></div>
   <p id="note"></p>
-  <div id="pet" role="tabpanel" aria-labelledby="tab-pet"><img src="pets/shihtzu.png" alt="" draggable="false"><div><label for="name">Name</label><input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false"><p>Shown on the board above the door.</p></div></div>
+  <div id="pet" role="tabpanel" aria-labelledby="tab-pet"><img src="pets/shihtzu.png" alt="" draggable="false"><div><label for="name">Name</label><input id="name" type="text" maxlength="5" autocomplete="off" spellcheck="false"><p>Shown on the board above the door.</p></div></div>
   <div id="size"><div><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of everything"></label><label><span>Show climbers</span> <input id="climb" type="checkbox" role="switch"></label></div></div>
   <nav><button id="quit">Quit petStore</button><span></span><button id="back"></button><button id="next" class="main"></button></nav>
 </div>
@@ -96,7 +96,7 @@ function frame(t) {
   const was = dirty, pet = world.pet; dirty = false; const alive = world.tick(clamp((t - last)/1000, 0, .09)); last = t; paint(); speak();
   if (hidden || !(alive || was || drag)) { running = false; return; }
   // while it sleeps or sits still, a few pictures a second are plenty: easy on the battery
-  const idle = pet && step === 'rest' && !drag && !was && !world.moving && !pet.lively; if (idle) setTimeout(() => requestAnimationFrame(frame), pet.asleep ? 100 : 45); else requestAnimationFrame(frame);
+  const idle = pet && step === 'rest' && !drag && !was && !world.moving && !pet.lively; if (idle) setTimeout(() => requestAnimationFrame(frame), pet.asleep || pet.dozing ? 100 : 45); else requestAnimationFrame(frame);
 }
 function paint() {
   world.render(); const { base, scale: k } = world.view, y = innerHeight - base;
@@ -119,7 +119,7 @@ function speak() {
 
 /* ---------------------------------------------------------------- the pet's day */
 let hidden = false, hungry = 0, due = 0; const hour = () => 3000 + Math.random()*1200;          // about once an hour of the Mac being awake: 50 to 70 minutes
-function born() { if (!now.name) return; if (world.pet) { if (world.name !== now.name) world.call(now.name); } else { world.adopt(now.name); world.look({}); due = hour(); clock = performance.now(); } }
+function born() { if (!now.name) return; if (world.pet) { if (world.name !== now.name) world.call(now.name); } else { world.adopt(now.name); world.pet.free = true; world.look({}); due = hour(); clock = performance.now(); } }
 function morning(wait) { setTimeout(() => { if (step === 'rest' && world.pet?.act.name === 'nap' && world.pet.C.stage === 'sleep' && !greeted) { if (hidden) return morning(1500); greeted = true; world.pet.home(); wake(); } }, wait); }          // it starts the day asleep in its home, comes out, stretches and says hi
 let greeted = false, clock = performance.now();
 setInterval(() => {

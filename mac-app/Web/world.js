@@ -179,13 +179,13 @@ export class World {
   }
   /* tells the pet where everything stands */
   lay() {
-    const y = this.yard, p = this.pet, h = this.home, g = this.goal, f = this.bowls; if (!p) return; y.half = this.half(); const zh = h.body.position.z, zf = f.body.position.z;
+    const y = this.yard, p = this.pet, h = this.home, g = this.goal, f = this.bowls; if (!p) return; y.half = this.half(); y.balls = this.balls; const zh = h.body.position.z, zf = f.body.position.z;
     p.C.home.set(h.x + h.flip*Math.sin(FACE)*.05, 0, zh + .05); p.C.out = h.flip*FACE; p.C.door.set(h.x + Math.sin(p.C.out)*2.35, 0, zh + Math.cos(p.C.out)*2.35); p.E.food.set(f.x - APART, 0, zf); p.E.water.set(f.x + APART, 0, zf);
     y.goal = { x: g.x + this.mouth*g.flip, F: g.flip, deep: GOAL.deep*1.2 + .3 }; y.blocks = [{ l: g.x - (g.flip > 0 ? g.solidL : g.r), r: g.x + (g.flip > 0 ? g.r : g.solidL), z: 1.12, open: true }]; if (!this.climb.off) y.blocks.push({ l: this.climb.x - this.L(this.climb), r: this.climb.x + this.R(this.climb), z: -1.25 });
     // its own place: open floor near the bowls or the home, where it hides nothing
     const taken = [...this.row.map(t => t === g ? [g.x - (g.flip > 0 ? g.l : g.r), g.x + (g.flip > 0 ? g.r : g.l)] : [t.x - this.L(t), t.x + this.R(t)])], free = x => Math.min(y.half - .8 - Math.abs(x), ...taken.map(([l, r]) => x < l ? l - x : x > r ? x - r : -Math.min(x - l, r - x) - .5)); let best = -99, at = 0;
     for (let x = -y.half + .8; x <= y.half - .8; x += .1) { const s = Math.min(free(x), 1.25)*3 - Math.abs(x - f.x)*.12 - Math.abs(x - h.x)*.05; if (s > best) { best = s; at = x; } }
-    y.open = g.x > at ? 1 : -1; y.spot = { x: at, z: .05, face: .38*y.open };
+    y.clear = free; y.open = g.x > at ? 1 : -1; y.spot = { x: at, z: .05, face: .38*y.open };
   }
   /* moves everything on by dt seconds; false once all of it has come to rest */
   tick(dt) {
