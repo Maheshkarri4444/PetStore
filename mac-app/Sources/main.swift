@@ -5,7 +5,8 @@ import WebKit
 
 // MARK: - What is remembered
 
-struct Spot: Codable { var base: Double; var x: Double; var size: Double }          // points above the bottom edge, part of the width, height in points
+/// The height of the line in points, the height of the home in points (everything else follows it), and where each thing stands along the line.
+struct Spot: Codable { var base: Double; var size: Double; var things: [Double]? }
 
 enum Memory {
     private static let store = UserDefaults.standard
@@ -105,15 +106,15 @@ final class Desktop: NSWindow {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1); ignoresMouseEvents = true
     }
     private var state: [String: Any] {
-        let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock > 0 ? dock : 48, x: 0.78, size: min(280, frame.height*0.3))
-        return ["base": s.base, "x": s.x, "size": s.size, "dock": dock, "saved": Memory.spot != nil, "edit": placing]
+        let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock > 0 ? dock : 48, size: min(230, frame.height*0.25))
+        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "dock": dock, "saved": Memory.spot != nil, "edit": placing]
     }
     private func heard(_ name: String, _ body: [String: Any]) {
         switch name {
         case "ready": ready = true; if Memory.spot != nil || placing { view.call("show", state) }
         case "save":
-            guard let b = body["base"] as? Double, let x = body["x"] as? Double, let s = body["size"] as? Double else { return }
-            Memory.spot = Spot(base: b, x: x, size: s); Memory.screen = screen?.id; rest(); saved()
+            guard let b = body["base"] as? Double, let s = body["size"] as? Double else { return }
+            Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double]); Memory.screen = screen?.id; rest(); saved()
         case "cancel": rest(); cancelled()
         case "quit": NSApp.terminate(nil)
         default: break

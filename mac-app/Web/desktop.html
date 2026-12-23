@@ -22,11 +22,11 @@
   #knob.left { right: auto; left: 7vw; } body.editing.base #knob { opacity: 1; pointer-events: auto; }
   body.dragging.base #knob { box-shadow: 0 8px 26px #0b162680; }
 
-  /* the home: a frame with a handle in every upper corner */
-  #frame { position: fixed; left: 0; top: 0; border: 2px solid #fff; border-radius: 14px; box-shadow: 0 0 0 1px #0b162633, inset 0 0 0 1px #0b162626; cursor: grab; will-change: transform; opacity: 0; transition: opacity .3s; pointer-events: none; }
-  body.editing.place #frame { opacity: 1; pointer-events: auto; } body.dragging #frame { cursor: grabbing; }
-  #frame b { position: absolute; top: -15px; width: 30px; height: 30px; display: grid; place-items: center; } #frame b::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #0b162680; transition: transform .16s; } #frame b:hover::before { transform: scale(1.25); }
-  #frame .l { left: -15px; cursor: nwse-resize; } #frame .r { right: -15px; cursor: nesw-resize; }
+  /* a frame round the thing you are pointing at or moving */
+  .thing { position: fixed; left: 0; top: 0; border-radius: 14px; cursor: grab; pointer-events: none; will-change: transform; outline: none; }
+  .thing::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #fff; box-shadow: 0 0 0 1px #0b162633, inset 0 0 0 1px #0b162626; opacity: 0; transition: opacity .2s; }
+  body.editing.place .thing { pointer-events: auto; } body.editing.place .thing:is(:hover, :focus-visible, .held)::before { opacity: 1; } body.dragging .thing:not(.held)::before { opacity: 0 !important; } body.dragging .thing { cursor: grabbing; }
+  .ball { border-radius: 50%; }
 
   #card { position: fixed; left: 50%; top: 64px; width: 420px; margin-left: -210px; padding: 20px 22px 18px; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 50px #0b162666, 0 0 0 .5px #0b162633; transform: translateY(-14px); transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); }
   body.editing #card { transform: translateX(var(--aside, 0px)); pointer-events: auto; } body.dragging #card { pointer-events: none; }
@@ -42,83 +42,115 @@
 <body class="base">
 <div id="veil" class="edit"></div>
 <div id="base" class="edit"><div id="grab"></div></div>
-<canvas id="home" role="img" aria-label="Your pet's home"></canvas>
-<div id="frame" tabindex="-1" aria-label="Your pet's home. Use the arrow keys to move it."><b class="l"></b><b class="r"></b></div>
+<canvas id="home" role="img" aria-label="Your pet's home with food and water, steps to climb, two balls and a goal"></canvas>
+<div class="thing" tabindex="-1" role="button" aria-label="Food and water"></div>
+<div class="thing" tabindex="-1" role="button" aria-label="Home"></div>
+<div class="thing" tabindex="-1" role="button" aria-label="Steps to climb"></div>
+<div class="thing" tabindex="-1" role="button" aria-label="Goal and balls"></div>
+<div class="thing ball" aria-hidden="true"></div><div class="thing ball" aria-hidden="true"></div>
 <div id="knob" role="slider" tabindex="0" aria-label="Height of the base" aria-orientation="vertical"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l4-4 4 4M2 12l4 4 4-4"/></svg><span id="where"></span></div>
 <div id="card" class="edit" role="dialog" aria-labelledby="title">
   <h1 id="title"></h1><p id="note"></p>
-  <div id="size"><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of the home"></label></div>
+  <div id="size"><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of everything"></label></div>
   <nav><button id="quit">Quit petStore</button><span></span><button id="back"></button><button id="next" class="main"></button></nav>
 </div>
 <script type="module">
-import { House } from './house.js';
-import { Springs, clamp, tell } from './motion.js';
-const $ = id => document.getElementById(id), body = document.body, house = new House($('home'));
-let now = { base: 90, x: .75, size: 260 }, before = null, dock = 0, saved = false, step = 'rest', drag = null;
+import { World } from './world.js';
+import { Springs, clamp, calm, tell } from './motion.js';
+const $ = id => document.getElementById(id), body = document.body, world = new World($('home')), frames = [...document.querySelectorAll('.thing')], N = world.things.length;
+let now = { base: 90, size: 200, things: null }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false;
 
-/* everything in points: base counts up from the bottom edge, x is the middle of the home as a part of the width, size is its height */
-const limits = () => ({ size: [110, Math.min(720, innerHeight*.62)], base: [0, innerHeight*.55] });
-const tidy = s => { const l = limits(), base = clamp(s.base, ...l.base), size = clamp(s.size, l.size[0], Math.min(l.size[1], innerHeight - 40 - base)), half = size*house.ratio/2/innerWidth; return { base, size, x: clamp(s.x, half, 1 - half) }; };
-const s = new Springs({ x: 0, base: 0, size: 200, lift: 0 }, draw).tune('x', 420, 38).tune('base', 420, 38).tune('size', 380, 36).tune('lift', 330, 19);
-function draw(a) {
-  const y = innerHeight - a.base, lift = Math.max(0, a.lift), land = Math.min(0, a.lift);                 // below the floor the home cannot go: it gives a little instead
-  house.draw(Math.max(40, a.size)); house.place(a.x, y - lift, clamp(-land/a.size*.7, 0, .06));
-  $('base').style.transform = `translate3d(0, ${y}px, 0)`;
-  $('knob').style.transform = `translate3d(0, ${clamp(y - 20, 8, innerHeight - 48)}px, 0)`;                 // stays whole and in reach at the very bottom
-  const w = a.size*house.ratio + 28, h = a.size + 20; Object.assign($('frame').style, { width: w + 'px', height: h + 'px', transform: `translate3d(${a.x - w/2}px, ${y - lift - h + 4}px, 0)` });
+/* base: points up from the bottom edge. size: how tall the home is, in points; everything else keeps its proportion to it. things: where each one stands, in units from the middle */
+const scale = size => size/world.tall, limits = () => { const wide = innerWidth/world.wide*world.tall; return { size: [Math.min(90, wide), Math.min(wide, innerHeight*.62)], base: [0, innerHeight*.55] }; };
+const tidy = s => { const l = limits(), base = clamp(s.base, ...l.base); return { ...s, base, size: clamp(s.size, l.size[0], Math.min(l.size[1], innerHeight - 40 - base)) }; };
+const s = new Springs({ base: 0, size: 200, x0: 0, x1: 0, x2: 0, x3: 0, lift: 0 }, a => { arrange(a); wake(); }).tune('base', 420, 38).tune('size', 260, 32).tune('lift', 330, 17); for (let i = 0; i < N; i++) s.tune('x' + i, 420, 38);
+function arrange(a) {
+  world.look({ w: innerWidth, h: innerHeight, base: a.base, scale: scale(a.size), whole }); world.put(world.things.map((_, i) => a['x' + i]));
+  world.things.forEach((t, i) => { t.lift = i === lifted ? Math.max(0, a.lift) : 0; });
 }
-function move(to, instantly) {
+
+/* one loop for everything; it stops by itself when nothing moves any more */
+let running = false, dirty = false, last = 0;
+function wake() { dirty = true; if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+function frame(t) {
+  const was = dirty; dirty = false; const alive = world.tick(clamp((t - last)/1000, 0, .05)); last = t; paint();
+  if (alive || was || drag) requestAnimationFrame(frame); else running = false;
+}
+function paint() {
+  world.render(); if (step === 'rest') return;
+  const { base, scale: k } = world.view, y = innerHeight - base; $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
+  if (step !== 'place') return;
+  world.things.forEach((t, i) => { const goal = t === world.goal, l = t.x - (goal ? t.solidL : t.l), [x, top] = world.spot(l, t.top + t.lift), w = (t.x + t.r - l)*k, tall = Math.max(44, y - top); box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); });
+  world.balls.forEach((b, i) => { const [x, top] = world.spot(b.x, b.y), r = Math.max(16, b.r*k + 5); box(frames[N + i], x - r, top - r, r*2, r*2); });
+}
+const box = (el, x, y, w, h) => { el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate3d(${x}px, ${y}px, 0)`; };
+
+function move(to, instantly, held = -1) {
   if ('base' in to && !('size' in to)) to.base = Math.min(to.base, innerHeight - 40 - now.size);          // the roof stays on the screen
-  now = tidy({ ...now, ...to }); const v = { x: now.x*innerWidth, base: now.base, size: now.size }; instantly ? s.set(v) : s.go(v);
-  const [a, b] = limits().size, f = (now.size - a)/(b - a); $('range').value = f*1000; $('range').style.setProperty('--at', f*100 + '%');
-  // the card steps aside when the home comes up to it
-  const wide = now.size*house.ratio/2 + 40, mid = v.x - innerWidth/2, close = now.base + now.size + 40 > innerHeight - 64 - $('card').offsetHeight && Math.abs(mid) < 210 + wide;
+  now = tidy({ ...now, ...to }); world.look({ w: innerWidth, h: innerHeight, scale: scale(now.size) });
+  if (now.things?.length !== N) now.things = world.spread();
+  const xs = world.settle(now.things, held); if (held >= 0) now.things = xs;
+  const v = { base: now.base, size: now.size }; xs.forEach((x, i) => v['x' + i] = x); instantly ? s.set(v) : s.go(v);
+  const [a, b] = limits().size, f = b > a ? (now.size - a)/(b - a) : 1; $('range').value = f*1000; $('range').style.setProperty('--at', f*100 + '%');
+  // the card steps aside when the roof comes up to it
+  const mid = xs[1]*scale(now.size), close = now.base + now.size + 40 > innerHeight - 64 - $('card').offsetHeight && Math.abs(mid) < 250 + world.home.r*scale(now.size);
   $('card').style.setProperty('--aside', (close ? (mid > 0 ? -1 : 1)*(innerWidth/2 - 234) : 0) + 'px');
   const onDock = dock > 0 && Math.abs(now.base - dock) < 1; $('where').textContent = onDock ? 'On top of the Dock' : now.base < 1 ? 'Bottom of the screen' : `${Math.round(now.base)} pt high`;
   $('knob').setAttribute('aria-valuenow', Math.round(now.base)); $('knob').setAttribute('aria-valuetext', $('where').textContent);
 }
 function go(n) {
-  step = n; body.classList.toggle('editing', n !== 'rest'); if (n === 'rest') { body.classList.remove('dragging'); document.activeElement?.blur(); return; }
+  step = n; body.classList.toggle('editing', n !== 'rest'); frames.forEach((f, i) => { if (i < N) f.tabIndex = n === 'place' ? 0 : -1; });
+  if (n === 'rest') { body.classList.remove('dragging'); document.activeElement?.blur(); return; }
   body.classList.toggle('base', n === 'base'); body.classList.toggle('place', n === 'place');
-  $('title').textContent = n === 'base' ? 'Choose the base' : 'Place the home';
-  $('note').textContent = n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag the home left or right. Pull a corner, or use the slider, to change its size.';
+  $('title').textContent = n === 'base' ? 'Choose the base' : 'Arrange everything';
+  $('note').textContent = n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag anything left or right. The slider changes the size of everything together. Try throwing a ball onto the steps.';
   $('next').textContent = n === 'base' ? 'Next' : 'Done'; $('back').textContent = n === 'base' ? 'Cancel' : 'Back'; $('back').hidden = n === 'base' && !saved;
-  (n === 'base' ? $('knob') : $('frame')).focus({ preventScroll: true });
+  (n === 'base' ? $('knob') : $('range')).focus({ preventScroll: true }); wake();
 }
-const finish = keep => { if (step === 'rest') return; if (keep) saved = true; else move(before); go('rest'); setTimeout(() => tell(keep ? 'save' : 'cancel', now), 380); };
+const cover = on => { whole = on; world.look({ whole }); wake(); };                   // the whole page while arranging, so a ball can fly; afterwards only the strip that is needed
+const settled = () => { if (step !== 'rest') return; if (world.balls.some(b => !b.idle)) setTimeout(settled, 250); else cover(false); };          // balls may finish their flight, and stay where they come to rest
+const finish = keep => {
+  if (step === 'rest') return; if (drag) drop(); if (keep) { saved = true; now.things = world.settle(now.things); } else { move(before); }
+  go('rest'); setTimeout(() => { tell(keep ? 'save' : 'cancel', now); settled(); }, 380);
+};
 $('next').onclick = () => step === 'base' ? go('place') : finish(true);
 $('back').onclick = () => step === 'base' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
 
 const magnet = b => dock > 0 && Math.abs(b - dock) < 9 ? dock : b < 9 ? 0 : b;
-function press(e, kind) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { kind, x: e.clientX, y: e.clientY, from: { ...now } }; body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); }
-$('base').onpointerdown = e => { if (step === 'base') { press(e, 'base'); $('knob').focus({ preventScroll: true }); } };
-$('knob').onpointerdown = e => { press(e, 'base'); $('knob').focus({ preventScroll: true }); };
-$('frame').onpointerdown = e => press(e, e.target.className === 'l' ? 'l' : e.target.className === 'r' ? 'r' : 'home');
-addEventListener('pointermove', e => {
-  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y, f = drag.from;
-  if (drag.kind === 'base') move({ base: magnet(f.base - dy) });
-  else if (drag.kind === 'home') { move({ x: f.x + dx/innerWidth }); const up = Math.max(0, -dy); s.go({ lift: up/(1 + up/260) }); }
-  else { const side = drag.kind === 'r' ? 1 : -1, grow = (dx*side/house.ratio - dy)/1.6; move({ size: f.size + grow }); const real = now.size - f.size; move({ x: f.x + side*real*house.ratio/2/innerWidth }); }
+function press(e, more) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { x: e.clientX, y: e.clientY, from: { ...now }, ...more }; body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); wake(); }
+$('base').onpointerdown = e => { if (step === 'base') { press(e, { base: true }); $('knob').focus({ preventScroll: true }); } };
+$('knob').onpointerdown = e => { press(e, { base: true }); $('knob').focus({ preventScroll: true }); };
+frames.forEach((f, i) => f.onpointerdown = e => {
+  if (e.button) return; f.classList.add('held');
+  if (i < N) { const x = world.things[i].x; lifted = i; press(e, { thing: i, start: x }); s.go({ lift: calm ? 0 : .10 }); }
+  else { const b = world.balls[i - N]; press(e, { ball: b }); Object.assign(b, { hold: world.at(e.clientX, e.clientY), idle: false, home: false, still: 0 }); }
 });
-const drop = () => { if (!drag) return; drag = null; body.classList.remove('dragging'); s.go({ lift: 0 }); };
+addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (drag.base) move({ base: magnet(drag.from.base - dy) });
+  else if (drag.ball) drag.ball.hold = world.at(e.clientX, e.clientY);
+  else { const xs = world.settle(drag.from.things); xs[drag.thing] = drag.start + dx/scale(now.size); move({ things: xs }, false, drag.thing); }
+});
+function drop() { if (!drag) return; if (drag.ball) { const b = drag.ball, v = Math.hypot(b.vx, b.vy), f = Math.min(1, 10/(v || 1)); b.hold = null; b.vx *= f; b.vy *= f; } drag = null; body.classList.remove('dragging'); frames.forEach(f => f.classList.remove('held')); s.go({ lift: 0 }); }
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 $('range').oninput = e => { const [a, b] = limits().size; move({ size: a + (b - a)*e.target.value/1000 }); };
 addEventListener('keydown', e => {
-  if (step === 'rest') return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (step === 'rest') return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], i = frames.indexOf(e.target);
   if (e.key === 'Escape') { if (step === 'place') go('base'); else if (saved) finish(false); }
-  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') $('next').click();
-  else if (arrow && e.target !== $('range')) { e.preventDefault(); step === 'base' ? move({ base: now.base + arrow[1]*k }) : arrow[0] ? move({ x: now.x + arrow[0]*k/innerWidth }) : move({ size: now.size + arrow[1]*k }); }
+  else if (e.key === 'Enter') { if (e.repeat) e.preventDefault(); else if (e.target.tagName !== 'BUTTON') $('next').click(); }          // holding Enter down does not run through both steps
+  else if (arrow && step === 'base') { e.preventDefault(); move({ base: now.base + arrow[1]*k }); }
+  else if (arrow && i >= 0) { e.preventDefault(); if (arrow[0]) { const xs = world.settle(now.things); xs[i] += arrow[0]*k/scale(now.size); move({ things: xs }, false, i); } else move({ size: now.size + arrow[1]*k }); }
 });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('resize', () => move({}, true));
+addEventListener('resize', () => { move({}, true); world.render(); });
 
 /* called by the app */
 window.petStore = {
-  show(state) { dock = state.dock || 0; saved = !!state.saved; move(state, true); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
-  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', now.x > .5); go('base'); },
+  show(state) { dock = state.dock || 0; saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null }, true); if (!served) { served = true; world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
+  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', false); cover(true); go('base'); },
 };
 tell('ready');
-if (!window.webkit?.messageHandlers?.petStore) petStore.show({ base: 90, x: .72, size: 260, dock: 78, saved: false, edit: true });   // opened in a browser, to work on it
+if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: 200, dock: 78, saved: false, edit: true }); }          // opened in a browser, to work on it
 </script>
 </body>
 </html>

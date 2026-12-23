@@ -21,8 +21,8 @@
   #line b { position: absolute; right: 26px; top: -11px; width: 34px; height: 22px; border-radius: 11px; background: #fff; box-shadow: 0 2px 6px #17364d4d; }
   #line b::before, #line b::after { content: ""; position: absolute; left: 13px; width: 7px; height: 7px; border: solid var(--ink); border-width: 1.8px 0 0 1.8px; }
   #line b::before { top: 6px; transform: rotate(45deg) scale(.8); } #line b::after { bottom: 6px; transform: rotate(225deg) scale(.8); }
-  #frame { position: absolute; left: 0; top: 0; border: 1.5px solid #fff; border-radius: 6px; opacity: 0; transition: opacity .4s; }
-  #frame i { position: absolute; right: -6px; top: -6px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #17364d66; }
+  #slider { position: absolute; left: 50%; top: 84px; width: 150px; height: 26px; margin-left: -75px; border-radius: 13px; background: var(--paper); box-shadow: 0 3px 10px #17364d40; opacity: 0; transition: opacity .4s; }
+  #slider::before { content: ""; position: absolute; left: 14px; right: 14px; top: 11px; height: 4px; border-radius: 2px; background: #17364d2e; } #slider i { position: absolute; left: 0; top: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--roof); }
   #cursor { position: absolute; left: 0; top: 0; width: 22px; opacity: 0; transition: opacity .4s; filter: drop-shadow(0 2px 3px #0005); }
 
   #text { position: relative; flex: 1; }
@@ -39,42 +39,45 @@
 <div id="stage" aria-hidden="true">
   <div id="mac"><div id="dock"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
   <canvas id="home"></canvas>
-  <div id="line"><b></b></div><div id="frame"><i></i></div>
+  <div id="line"><b></b></div><div id="slider"><i></i></div>
   <svg id="cursor" viewBox="0 0 22 28"><path d="M3 2v19l4.6-4.3 3 7 3.4-1.5-3-6.8 6.3-.5z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
 </div>
 <div id="text" aria-live="polite">
-  <section><h1>Welcome to petStore</h1><p>A cosy little home for your pet, right on your desktop. Setting it up takes less than a minute.</p></section>
-  <section><h1>First, choose the base</h1><p>Drag the line up or down. That height becomes the floor your home stands on. The line itself disappears afterwards.</p></section>
-  <section><h1>Then, place the home</h1><p>Drag it where you like and pull a corner to resize it. It will be there every time your Mac starts. Open petStore again whenever you want to move it.</p></section>
+  <section><h1>Welcome to petStore</h1><p>A home and a playground for your pet, right on your desktop. Setting it up takes less than a minute.</p></section>
+  <section><h1>First, choose the base</h1><p>Drag the line up or down. That height becomes the floor everything stands on. The line itself disappears afterwards.</p></section>
+  <section><h1>Then, arrange everything</h1><p>Drag things left or right, and use one slider to size them all together. Open petStore again whenever you want to change it.</p></section>
 </div>
 <footer><button id="back">Back</button><div id="dots"><i></i><i></i><i></i></div><button id="next" class="main">Next</button></footer>
 <script type="module">
-import { House } from './house.js';
+import { World } from './world.js';
 import { Springs, clamp, calm, tell } from './motion.js';
-const $ = id => document.getElementById(id), house = new House($('home')), W = innerWidth, MAC = { x: W/2 - 240, y: 58, w: 480, h: 284 };
+const $ = id => document.getElementById(id), world = new World($('home')), W = innerWidth, H = 380, MAC = { x: W/2 - 240, y: 58, w: 480, h: 284 }, FLOOR = MAC.y + MAC.h - 38;
 const slides = [...document.querySelectorAll('#text section')], dots = [...$('dots').children];
-let page = -1, since = 0, mouse = 0, pointer = 0;
+let page = -1, since = 0, mouse = 0;
 
-const s = new Springs({ x: W/2, y: -20, h: 236, turn: -.40, lineY: 250 }, draw).tune('y', 150, 17).tune('h', 130, 21).tune('x', 110, 20).tune('turn', 40, 12);
+/* all: 0 shows only the home, 1 the whole row. shift moves the home along, grow is where the slider stands */
+const full = 452/world.wide, big = 236/world.tall; world.look({ w: W, h: H, base: 60, scale: full, whole: true }); const row = world.spread();
+const s = new Springs({ all: 0, scale: big, y: -20, turn: .42, shift: 0, grow: 1 }, draw).tune('y', 150, 17).tune('scale', 130, 21).tune('all', 90, 17).tune('turn', 40, 12);
 function draw(a) {
-  house.draw(a.h, a.turn); house.place(a.x, a.y, clamp(-s.v.y*.00002, -.03, .03));
-  $('line').style.transform = `translate3d(0, ${a.lineY}px, 0)`;
-  const w = a.h*house.ratio; $('frame').style.cssText = `width:${w + 12}px;height:${a.h + 10}px;transform:translate3d(${a.x - w/2 - 6}px, ${a.y - a.h - 7}px, 0);opacity:${page === 2 ? 1 : 0}`;
-  const c = page === 1 ? [MAC.x + MAC.w - 46, a.lineY] : [a.x + w/2 + 5, a.y - a.h - 6]; $('cursor').style.transform = `translate3d(${c[0]}px, ${c[1]}px, 0)`;
+  const all = clamp(a.all, 0, 1); world.pop = all; world.look({ base: H - a.y, scale: a.scale });
+  world.put(row.map((x, i) => i === 1 ? x*all + a.shift : x + (i === 0 ? Math.min(0, a.shift) : 0))); world.serve(); world.home.body.rotation.y = a.turn; world.render();
+  $('line').style.transform = `translate3d(0, ${a.y}px, 0)`; const knob = W/2 - 75 + 12 + a.grow*112; $('slider').firstChild.style.transform = `translateX(${12 + a.grow*112}px)`;
+  const [hx, hy] = world.spot(world.home.x, 1.6), k = page === 2 ? reach : 0, c = page === 1 ? [MAC.x + MAC.w - 46, a.y] : [hx + (knob + 7 - hx)*k, hy + (98 - hy)*k]; $('cursor').style.transform = `translate3d(${c[0]}px, ${c[1]}px, 0)`;
 }
+let reach = 0;
 /* each slide acts out what it says */
 const acts = [
-  t => ({ turn: -.40 + mouse*.28 + Math.sin(t*.5)*.07 }),
-  t => { const y = MAC.y + MAC.h - 36 - (.5 - .5*Math.cos(Math.max(0, t - 1)*1.15))*88; return { lineY: y, y, turn: -.40 }; },
-  t => { const u = (Math.max(0, t - 1) % 7.2)/7.2, e = (a, b) => { const k = clamp((u - a)/(b - a), 0, 1); return k*k*(3 - 2*k); }, y = MAC.y + MAC.h - 42; return { y, lineY: y, x: W/2 - 95 + 190*(e(.02, .26) - e(.76, .98)), h: 92 + 58*(e(.34, .54) - e(.60, .76)), turn: -.40 }; },
+  t => ({ turn: .42 + mouse*.28 + Math.sin(t*.5)*.07 }),
+  t => ({ y: FLOOR + 6 - (.5 - .5*Math.cos(Math.max(0, t - 1)*1.15))*80, turn: .42 }),
+  t => { const u = (Math.max(0, t - 1) % 8)/8, e = (a, b) => { const k = clamp((u - a)/(b - a), 0, 1); return k*k*(3 - 2*k); }; reach = e(.36, .46) - e(.88, .98); const grow = 1 - .62*(e(.48, .62) - e(.68, .82)); return { y: FLOOR, shift: -.62*(e(.04, .17) - e(.20, .33)), grow, scale: full*(.55 + .45*grow), turn: .42 }; },
 ];
 let ticking = false;
 function act(now) { if (page < 0) return; s.go(acts[page]((now - since)/1000)); requestAnimationFrame(act); }
 function show(n) {
   slides.forEach((el, i) => { el.style.setProperty('--away', Math.sign(i - n)); el.classList.toggle('on', i === n); }); dots.forEach((d, i) => d.classList.toggle('on', i === n));
-  page = n; since = performance.now(); $('mac').classList.toggle('on', n > 0); $('line').style.opacity = n === 1 ? 1 : 0; $('cursor').style.opacity = n ? 1 : 0;
+  page = n; since = performance.now(); $('mac').classList.toggle('on', n > 0); $('line').style.opacity = n === 1 ? 1 : 0; $('cursor').style.opacity = n ? 1 : 0; $('slider').style.opacity = n === 2 ? 1 : 0;
   $('back').style.visibility = n ? 'visible' : 'hidden'; $('next').textContent = n === 2 ? 'Set up my desktop' : 'Next';
-  if (n === 0) s.go({ x: W/2, y: 318, h: 236 }); if (n === 1) s.go({ x: W/2 - 40, h: 106, y: MAC.y + MAC.h - 36, lineY: MAC.y + MAC.h - 36 });
+  s.go(n ? { all: 1, scale: full, y: FLOOR, shift: 0, grow: 1 } : { all: 0, scale: big, y: 318, shift: 0 });
   if (!ticking && !calm) { ticking = true; requestAnimationFrame(act); } else if (calm) s.go(acts[n](3.2));
 }
 $('next').onclick = () => page < 2 ? show(page + 1) : tell('welcomed'); $('back').onclick = () => page > 0 && show(page - 1);
