@@ -2247,7 +2247,7 @@ function settle(dt) {
 const rub = (b, k) => { b.o.x += (b.p.x - b.o.x)*k; b.o.z += (b.p.z - b.o.z)*k; b.hit = true; };
 const mat4 = new THREE.Matrix4(), one = V();
 function serve(dt) {
-  E.nose = ease(E.nose, E.on && (E.stage === 'eat' || E.stage === 'drink') && act.step ? 1 : 0, 3.2, dt); [E.food, E.water].forEach((p, i) => bowlU.value[i].set(p.x, p.z, 0, E.pop >= 1 && E.on ? 1 : 0));
+  E.nose = ease(E.nose, E.on && (E.stage === 'drink' || E.stage === 'eat' && act.step) ? 1 : 0, 3.2, dt); [E.food, E.water].forEach((p, i) => bowlU.value[i].set(p.x, p.z, 0, E.pop >= 1 && E.on ? 1 : 0));
   const was = E.pop; E.pop = clamp(E.pop + (E.on ? dt*1.7 : -dt*3.2)); E.shown = ease(E.shown, E.sad, 5, dt); if (!E.pop && !was) return;
   const s = a => { const t = clamp(E.pop*1.5 - a); return t <= 0 ? .001 : Math.max(.001, 1 + 2.2*(t - 1)**3 + 1.2*(t - 1)**2); };
   meal.visible = E.pop > 0; waterBowl.scale.setScalar(s(0)); foodBowl.scale.setScalar(s(.15)); pack.scale.setScalar(s(.3)); if (was !== E.pop) renderer.shadowMap.needsUpdate = true; denShade.visible = C.pop > 0 || E.pop > 0;
@@ -2278,6 +2278,14 @@ function restOnBowl(dt) {
   E.push = Math.max(0, E.push - dt*.35); neck.position.y += E.push; head.updateWorldMatrix(true, false); jaw.updateMatrix(); mouth.updateMatrix();
   const d = sunk(); if (d > 0) { E.push += d; neck.position.y += d; }
 }
+/* brings its mouth to the water: small steps and the neck do the reaching */
+function reachFor(p, y, dt) {
+  E.fore = ease(E.fore, 0, 6, dt); const e = wrap(Math.atan2(p.x - me.x, p.z - me.z) - me.h); me.wantTurn = clamp(e*5, -3.4, 3.4); if (Math.abs(e) > .30) { me.wantDip = .10; E.trim = 0; return 9; }
+  if (!(E.push > .004 && bite.y > y)) E.trim = clamp(E.trim + (bite.y - y)*dt*2.4*ss(.4, .8, me.dip), -.35, .35); me.wantDip = clamp((UP.y - y)/(UP.y - LOW.y) - .20*E.nose + E.trim, 0, 1.2);
+  const sx = Math.sin(me.h), cz = Math.cos(me.h), dx = p.x - me.x, dz = p.z - me.z, ahead = dx*sx + dz*cz - ((bite.x - me.x)*sx + (bite.z - me.z)*cz), aside = dx*cz - dz*sx;
+  if (me.dip > .35 && Math.abs(ahead) > .045 || ahead > .3) me.wantV = clamp(ahead*4, -.55, .9); me.gaze = 1; me.gazeX = clamp(aside*2.6, -.42, .42); me.gazeY = -.4;
+  return Math.hypot(ahead, bite.y - y);
+}
 const smooth5 = t => { t = clamp(t); return t*t*t*(t*(t*6 - 15) + 10); }, REACH = 1.0, clearOf = () => Math.min(Math.hypot(E.food.x - me.x, E.food.z - me.z), Math.hypot(E.water.x - me.x, E.water.z - me.z));
 /* walks up to a bowl and plants its paws: backs off first when it has to turn */
 function stepUp(p, dt) {
@@ -2306,35 +2314,28 @@ function feed(dt) {
     const u = (t % 1.5) - .7; if (u > 0) tongueOut(u/.8); if (E.pour < 0 ? E.left > 0 : E.pour > POUR.end + .25) { go('eat'); E.n = 0; }
   } else if (E.stage === 'eat') eat(dt, t, go, atYou);
   else if (E.stage === 'drink') {
-    excite = Math.max(excite, .35);
-    if (!act.step) { if (stepUp(E.water, dt) || t > 7) { act.step = 1; E.t = 0; E.from = bite.y; } }
-    else {                                                               // down, laps, up for a breath, down again
-      const deep = smooth5(t/1.0) - smooth5((t - 5.2)/.8) + smooth5((t - 7.0)/.9) - smooth5((t - 11.4)/.9), low = BOWL.water + .10, wet = t > 5.2;
-      E.side = ease(E.side, 0, 3, dt); lower(E.water, lerp(t < 4 ? E.from : .52, low, deep), dt, deep > .97);
-      if (deep > .97) { gapeTo = .66; const f = 2.9, k = (E.want += dt*f) % 1; lap = ss(0, .34, k)*ss(.76, .42, k); if (k - dt*f < .38 && k >= .38) { tongue.localToWorld(tmp.copy(TIP)); tmp.x += Math.sin(me.h)*.05; tmp.z += Math.cos(me.h)*.05; ring(tmp); if (Math.random() < .5) drip(tmp.setY(BOWL.water + .02), (Math.random() - .5)*.5, .7 + Math.random()*.4, (Math.random() - .5)*.5); } }
-      else if (wet && deep < .5 && Math.random() < dt*6) drip(tmp.copy(bite).addScaledVector(tmp2.set(0, -1, 0), .07));
-      if (t > 6.05 && t < 6.75) tongueOut((t - 6.05)/.7);
-      if (t > 12.5) { go('full'); joy = Math.max(joy, 3.2); patAge = 0; for (let i = 0; i < 5; i++) setTimeout(heart, 500 + i*160); }
-    }
+    me.wantUp = 1; excite = Math.max(excite, .4); const rest = t > 4.2 && t < 5.1, over = t > 8.2;
+    if (rest || over) { me.wantDip = .22; if (me.dip < .5) atYou(-.05); if (Math.random() < dt*7) drip(tmp.copy(bite).addScaledVector(tmp2.set(0, -1, 0), .07)); if (over && t > 8.8) { go('full'); joy = Math.max(joy, 3.2); patAge = 0; for (let i = 0; i < 5; i++) setTimeout(heart, 500 + i*160); } }
+    else { const near = reachFor(E.water, BOWL.water + .105, dt); if (near < .11 || act.step) { act.step = 1; gapeTo = .66; const k = (E.want += dt*3.3) % 1; lap = ss(0, .32, k)*ss(.72, .40, k); if (k - dt*3.3 < .36 && k >= .36) { tongue.localToWorld(tmp.copy(TIP)); tmp.x += Math.sin(me.h)*.05; tmp.z += Math.cos(me.h)*.05; ring(tmp); if (Math.random() < .5) drip(tmp.setY(BOWL.water + .02), (Math.random() - .5)*.5, .7 + Math.random()*.4, (Math.random() - .5)*.5); } } }
   } else if (E.stage === 'full') {                                       // sits back, licks its lips clean, very content
     if (t > .2) face(E.yaw + .12); if (act.step || t > 4) me.wantUp = 0; else { me.wantUp = 1; if (clearOf() < 1.18) { me.wantTurn = 0; me.wantV = -.75; } else if (t > .3 && Math.abs(wrap(E.yaw + .12 - me.h)) < .1) act.step = 1; } atYou(.03); for (const s of [.5, 1.5, 3.4]) if (t > s && t < s + .75) tongueOut((t - s)/.75);
     if (t > 3 && t - dt <= 3) say('Tap the packet to feed it again'); if (E.pour >= 0) go('watch'); else if (t > 14) go('hungry');
   }
   E.sad = sad; E.gape = gapeTo; E.lap = lap; E.lick = lick;
 }
-/* one mouthful: down into the bowl, three unhurried bites, up, a good long chew, a swallow. the height of the mouth is one smooth curve */
-const BITES = { down: 1.0, each: .56, n: 3, up: .9, chew: 2.3 };
+/* one mouthful: straight down into the bowl, two quick bites, up, a good long chew, a swallow. the height of the mouth is one smooth curve */
+const BITES = { down: .40, each: .30, n: 2, up: .9, chew: 2.3 };
 function eat(dt, t, go) {
-  excite = Math.max(excite, .4); const pile = kib.filter(b => b.state === 1), B = BITES, t1 = B.down, t2 = t1 + B.each*B.n, t3 = t2 + B.up, end = t3 + B.chew;
+  excite = Math.max(excite, .4); const pile = kib.filter(b => b.state === 1), B = BITES, t1 = B.down + (E.n ? 0 : .15), t2 = t1 + B.each*B.n, t3 = t2 + B.up, end = t3 + B.chew;
   if (!act.step) { if (stepUp(E.food, dt) || t > 7) { act.step = 1; E.t = 0; E.from = bite.y; E.low = .24; } return; }
   let top = BOWL.low + .03, sx = 0, n = 0; for (const b of pile) { if (Math.hypot(b.p.x - CR.x, b.p.z - CR.z) < .17) top = Math.max(top, b.p.y + .02); if (b.p.y < BOWL.rim + .1) { sx += (b.p.x - CR.x)*Math.cos(me.h) - (b.p.z - CR.z)*Math.sin(me.h); n++; } }
   E.low = ease(E.low, Math.max(top + .025, .165), t < t1*.6 || t > t2 ? 9 : 2.5, dt); E.side = ease(E.side, n ? clamp(sx/n*2, -.16, .16) : 0, 2, dt);
   const high = E.n % 2 ? .50 : .57, hover = E.low + .055; let y;
-  if (t < t1) { y = lerp(E.from, hover, smooth5(t/t1)); if (t > t1 - .3) wantChomp = .55; }
+  if (t < t1) { y = lerp(E.from, hover, smooth5(t/t1)); if (t > t1 - .25) wantChomp = .70; }
   else if (t < t2) {
-    const q = (t - t1)/B.each, k = Math.floor(q), u = q - k, was = (t - dt - t1)/B.each - k; y = hover - .055*Math.sin(Math.PI*u)**2; wantChomp = u < .5 ? .70 : u > .82 && k < B.n - 1 ? .5 : .04;
+    const q = (t - t1)/B.each, k = Math.floor(q), u = q - k, was = (t - dt - t1)/B.each - k; y = hover - .065*Math.sin(Math.PI*u)**2; wantChomp = u < .5 ? .70 : u > .82 && k < B.n - 1 ? .5 : .04;
     if (u >= .46 && was < .46 && pile.length) {                          // the jaws close on what is there
-      const last = pile.length <= 18 ? Math.ceil(pile.length/(B.n - k)) : 5 + (k === 1); pile.map(b => [b.p.distanceTo(bite), b]).sort((a, b) => a[0] - b[0]).slice(0, last).forEach(([, b], i) => { b.state = 2; b.t = -i*.012; });
+      const last = pile.length <= 20 ? Math.ceil(pile.length/(B.n - k)) : 8; pile.map(b => [b.p.distanceTo(bite), b]).sort((a, b) => a[0] - b[0]).slice(0, last).forEach(([, b], i) => { b.state = 2; b.t = -i*.012; });
       E.left = Math.max(.5, pile.length - last); }
   } else if (t < t3) y = lerp(hover, high, smooth5((t - t2)/B.up));
   else {
