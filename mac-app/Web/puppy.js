@@ -1171,12 +1171,14 @@ let joy = 0, patAge = 9, now = 0, wantChomp = 0, chomp = 0, excite = 0, quiet = 
 const smooth5 = t => { t = clamp(t); return t*t*t*(t*(t*6 - 15) + 10); }, REACH = 1.0, clearOf = () => Math.min(Math.hypot(E.food.x - me.x, E.food.z - me.z), Math.hypot(E.water.x - me.x, E.water.z - me.z)), UP = { y: 1.16, z: .90 }, LOW = { y: .13, z: 1.0 };
 const STRETCH = .36, S0 = { bow: 0, back: 0, fwd: 0, nod: 0, shake: 0, brace: 0, roll: 0, twF: 0, twB: 0, twT: 0, yawn: 0, shut: 0, tremor: 0 }, S = { ...S0, paw: [0, 0], hind: [0, 0], lift: [0, 0, 0, 0], on: 0, ph: 0 };
 /* where it sits when nothing is going on: its usual place, or one it picked for itself */
-let perch = null, bored = 15, lastWhim = ''; const rand = (a, b) => a + Math.random()*(b - a), some = list => list[Math.floor(Math.random()*list.length)];
+let perch = null, bored = 3, lastWhim = ''; const rand = (a, b) => a + Math.random()*(b - a), some = list => list[Math.floor(Math.random()*list.length)];
 const seat = () => { if (perch && !(yard.clear?.(perch.x) > .3)) perch = null; return perch || yard.spot; };
 const place = () => { for (let i = 0; i < 40; i++) { const x = rand(-yard.half + 1.2, yard.half - 1.2); if (yard.clear(x) > .75 && Math.abs(x - me.x) > 1.5) return { x, z: .05, face: (x > 0 ? -1 : 1)*rand(.12, .42) }; } return null; };
+/* it stays wherever its game ended, instead of going home each time */
+const stay = () => { if (pet.free) perch = yard.clear(me.x) > .5 && Math.abs(me.z) < 1.2 ? { x: me.x, z: .05, face: (me.x > 0 ? -1 : 1)*rand(.08, .40) } : place(); };
 const say = (text, time = 4) => { pet.says = text; pet.saysFor = text ? time : 0; };
 const later = []; const after = (t, f) => later.push([t, f]), love = (n, wait = 0, gap = .13) => { for (let i = 0; i < n; i++) after(wait + i*gap, heart); };
-function begin(name, stage = '') { act.name = name; act.t = 0; act.step = 0; C.stage = stage || C.stage; C.t = 0; E.on = name === 'dine'; if (E.on) { E.stage = stage; E.t = 0; E.n = 0; E.trim = 0; } if (name === 'foot') { F.stage = 'chase'; F.t = 0; F.air = true; F.out = false; F.to = null; F.laps = 0; F.then = ''; F.wild = F.final = false; } ball.wind = 0; if (name === 'pet') Q.length = 0; if (name !== 'dine' && name !== 'hi') say(''); }
+function begin(name, stage = '') { if (name === 'still' && act.name !== 'still') stay(); act.name = name; act.t = 0; act.step = 0; C.stage = stage || C.stage; C.t = 0; E.on = name === 'dine'; if (E.on) { E.stage = stage; E.t = 0; E.n = 0; E.trim = 0; } if (name === 'foot') { F.stage = 'chase'; F.t = 0; F.air = true; F.out = false; F.to = null; F.laps = 0; F.then = ''; F.wild = F.final = false; } ball.wind = ball.tries = 0; if (name === 'pet') Q.length = 0; if (name !== 'dine' && name !== 'hi') say(''); }
 
 
 const under = new THREE.Vector4(0, 0, 0, 1);                   // soft shade that travels along beneath it
@@ -1333,7 +1335,7 @@ function head4(x, z, top, stop = .1) {
 }
 /* the same, round whatever stands on its path, and at a gallop when it is far */
 function walk(x, z, top = 2.6, stop = .06) {
-  const lim = yard.half - .55; x = clamp(x, -lim, lim); let last = true;
+  const lim = yard.half - .55, g = yard.goal; x = clamp(x, -lim, lim); if ((x - g.x)*g.F > -.7 && (me.x - g.x)*g.F < .3) x = g.x - g.F*.7; let last = true;
   for (const o of yard.blocks) {
     const a = o.l - .42, b = o.r + .42; if (!o.open && x > a && x < b) x = x - a < b - x ? a : b;                       // there is no standing inside it
     const within = me.x > a + .05 && me.x < b - .05, cross = me.x <= a + .05 && x >= b || me.x >= b - .05 && x <= a, on = within && Math.abs(me.z - o.z) < .55; if (!cross && !on) continue;
@@ -1363,13 +1365,13 @@ function still(dt) {
   if (!act.step) { me.wantUp = 1; if (turnTo(s.face) < .08) act.step = 1; return; }
   const u = now % 23; if (u > 17) gazeAt(u < 20 ? me.h + .75 : me.h - .7, .04 + .1*Math.sin(now*.7)); else if (u < 7) gazeAt(0, .06);
   if (u > 9 && u < 11) me.wantTilt = .17;
-  me.pant = 1; if (pet.free && quiet > 1 && (bored -= dt) < 0) { bored = rand(12, 32); whim(); return; }
+  me.pant = 1; if (pet.free && quiet > 1 && (bored -= dt) < 0) { bored = Math.random() < .15 ? rand(8, 15) : rand(1.5, 5.5); whim(); return; }
   if (quiet > 25 && yard.food.level > 0) { quiet = 0; begin('dine', 'come'); }                    // there is still something in the bowl
 }
 /* what it does when nobody asks for anything: a little of everything, never the same twice in a row */
 function whim() {
   const [tennis, soccer] = yard.balls || [], open = b => b && !b.hold && !b.carry && b.y < b.r + .2 && !yard.blocks.some(o => !o.open && b.x > o.l - .3 && b.x < o.r + .3), g = yard.goal, before = b => (g.x + g.F*.4 - b.x)*g.F > -.2;
-  const list = [['loaf', 2.6], ['roam', 2.4], ['want', 1.5], ['water', 1.4], ['stretch', .7], ['bed', .5]]; if (open(tennis)) list.push(['ball', 3]); if (open(soccer) && before(soccer)) list.push(['foot', 2.6]);
+  const list = [['frolic', 2.4], ['roam', 1.8], ['want', 1], ['loaf', .9], ['water', .8], ['stretch', .4], ['bed', .15]]; if (open(tennis)) list.push(['ball', 4]); if (open(soccer) && before(soccer)) list.push(['foot', 3.4]);
   const can = list.filter(l => l[0] !== lastWhim); let n = Math.random()*can.reduce((a, l) => a + l[1], 0); const pick = lastWhim = can.find(l => (n -= l[1]) <= 0)?.[0] || 'roam'; pet.whim(pick);
 }
 /* finds a nice spot anywhere, turns round once, lies down, and dozes off or just watches */
@@ -1402,14 +1404,14 @@ function hello() {
 const Q = []; let side = 1;
 const fun = ['wiggle', 'bow', 'up', 'spin', 'zoom', 'melt'];
 function enjoy() {
-  joy = Math.min(6, joy + 3); patAge = 0; love(4); bored = Math.max(bored, 14);
+  joy = Math.min(6, joy + 3); patAge = 0; love(4); bored = Math.max(bored, 4);
   if (act.name === 'pet') { if (Q.length < 4) Q.splice(Math.max(1, Q.length - 1), 0, { m: some(['nuzzle', 'wiggle', 'melt', 'up']) }); return; }
   if (['ball', 'foot'].includes(act.name) && ball.own) { drop(); ball.b = null; } else if (!['still', 'hi', 'loaf', 'want', 'roam'].includes(act.name)) return;                 // busy with a ball or its dinner: a few hearts, and on it goes
   begin('pet'); joy = 4; const a = some(fun), b = some(fun.filter(m => m !== a && !(a === 'spin' && m === 'zoom') && !(a === 'zoom' && m === 'spin'))); Q.push(...['nuzzle', a, b, 'calm'].map(m => ({ m })));
 }
 function petted(dt) {
   const q = Q[0]; if (!q) { begin('still'); return; } const t = q.t = (q.t ?? -dt) + dt, was = t - dt, at = x => t >= x && was < x, done = () => { Q.shift(); side = Math.random() < .5 ? -1 : 1; };
-  me.glee = 1; me.wantSmile = .7;          // a happy open mouth; it only pants once it has run itself out of breath and stands still
+  me.glee = 1; if (!Q.at(-1).m || Q.at(-1).m !== 'calm') joy = 0; me.wantSmile = .7;          // a happy open mouth; it only pants once it has run itself out of breath and stands still
   if (q.m === 'nuzzle') {                                                // leans in, eyes shut, pushes its head up against your hand
     if (t < .02) patAge = 0; me.wantUp = me.up > .5 ? 1 : 0; me.grin = t > .1 && t < 1.7 ? 1 : 0; gazeAt(0, .16 + .09*Math.sin(t*4)); me.wantTilt = .30*side*Math.sin(Math.min(1, t*2)*1.57); me.lean = .11*side*ss(0, .4, t)*ss(1.8, 1.3, t); turnTo(.25*side, 3); me.wantSmile = 0; me.glee = .55; if (t > 1.9) done();
   } else if (q.m === 'wiggle') {                                         // the tail wags the dog: the hips swing from side to side over still paws, the eyes stay on you
@@ -1451,7 +1453,7 @@ function waking(dt) {
 }
 
 /* ------------------------------------------------------------------ balls */
-const ball = { b: null, r: .17, state: 'free', wait: false, p: V(), v: V(), near: 0, slip: V(), turn: new THREE.Quaternion(), guide: '', from: 0, own: false, juggle: 0, solo: 0, cool: 0, side: 0, wind: 0 }, bite = V();
+const ball = { b: null, r: .17, state: 'free', wait: false, p: V(), v: V(), near: 0, slip: V(), turn: new THREE.Quaternion(), guide: '', from: 0, own: false, juggle: 0, solo: 0, cool: 0, side: 0, wind: 0, tries: 0, pop: -9 }, bite = V();
 const strike = (x, y) => { const b = ball.b; if (!b || b.carry || b.hold) return; b.vx = x; b.vy = y; b.idle = b.home = false; b.still = 0; b.on = null; ball.v.set(x, y, 0); };
 const drop = () => { const b = ball.b; if (b && b.carry) { b.carry = null; b.idle = b.home = false; b.still = 0; } ball.guide = ''; air.mouth = false; air.hold = 0; if (ball.state === 'mouth') ball.state = 'free'; };
 function flight() {
@@ -1465,6 +1467,13 @@ function flight() {
 }
 function caught() { ball.state = 'mouth'; ball.near = 0; act.step = 0; act.t = 0; ball.side = 0; ball.b.home = false; ball.b.carry = 'mouth'; ball.b.free = null; ball.slip.copy(ball.p).sub(bite); wantChomp = .97; ball.turn.copy(head.getWorldQuaternion(tq)).invert().multiply(ball.b.mesh.quaternion); love(3, .25); }
 const stuckOn = () => ball.p.y > ball.r + .25 && Math.abs(ball.v.y) < .3 && Math.abs(ball.v.x) < .3;
+/* in the goal, behind it or on top of it: it never climbs in. from the open side it smacks at the net until the ball comes out; if nothing helps, the ball hops round the front */
+const trapped = () => { const g = yard.goal; return !ball.b.carry && !ball.b.hold && !ball.b.free && (ball.p.x - g.x)*g.F > .25 && Math.abs(ball.v.x) < .8 && Math.abs(ball.v.y) < .8; };
+function popOut() {
+  const g = yard.goal, D = g.F, d = walk(g.x - D*1.1, .05, 3.6, .1); gazeAt(Math.atan2(ball.p.x - me.x, -me.z), -.15); if (d > .4) return; if (turnTo(D*1.35) > .3 || now - ball.pop < 1.5) return;
+  ball.pop = now; pounce(.65); after(.2, () => { const b = ball.b; if (!b || !trapped()) return; ball.tries++;
+    if (ball.tries === 1) strike(-D*3.4, 1); else if (ball.tries === 2) strike(-D*3.2, 7.8); else { ball.tries = 0; b.free = { from: [b.x, b.y], to: [g.x - D*(2.2 + b.r), b.r + .01], t: 0, time: .8 }; b.idle = b.home = false; b.still = 0; b.on = null; } });
+}
 /* it lies on something: stands up at it, and with a bounce of the paws it comes down */
 function fetchDown() {
   const d = walk(ball.p.x, 0, 3.4, .5), away = me.x < ball.p.x ? -1 : 1; gazeAt(Math.atan2(ball.p.x - me.x, -me.z), .3); if (me.v < .3 && act.t - (F.beg || -9) > 1.4 && d < 9) { F.beg = act.t; pounce(.95); after(.22, () => { if (ball.b && stuckOn()) strike(away*(1.6 + Math.random()), 2.0); }); }
@@ -1498,7 +1507,7 @@ function play(dt) {
     if (ball.p.y > .95 && d < 1.7 && P.lift < .02 && !C.air && now - (F.up || 0) > .75) { F.up = now; if (ball.p.y > 1.7 && Math.random() < .6) jump(.42, 0, .14); else pounce(.8); }                 // jumps up for it
     return;
   }
-  ball.near += dt; if (act.t > 24) { begin('still'); return; } if (stuckOn()) { fetchDown(); return; }
+  ball.near += dt; if (act.t > 24) { begin('still'); return; } if (trapped()) { popOut(); return; } if (ball.p.y < 2 && (ball.p.x - yard.goal.x)*yard.goal.F < 0) ball.tries = 0; if (stuckOn()) { fetchDown(); return; }
   if (ball.juggle > 0 && !C.air && underIt(e, ball.juggle, 0)) { if (ball.b.carry) ball.juggle = 0; return; }
   const gap = bite.distanceTo(ball.p), c = C.air ? null : flight();
   if (c) {                                                                               // within reach: get under it, jaws open, and meet it in the air
@@ -1562,7 +1571,7 @@ function foot(dt) {
     me.glee = 1; me.wantSmile = .75; const u = F.t; if (u > .8 && u - dt <= .8 && within) strike(-dir*3.4, .9); F.sum += Math.abs(me.turn)*dt;
     if (u < .45) { look2(); me.wantV = 0; } else if (F.sum < 8.6 && u < 3.4) { me.wantTurn = 4.8*dir*ss(.45, .75, u); me.wantV = 2.5; } else { F.end ||= u; turnTo(-dir*.45, 5); gazeAt(0, .14); P.wantWig = u - F.end > .25 && u - F.end < 1.1 ? .8 : 0; if (u - F.end > 1.3) go2('claim'); } return;
   }
-  if (F.stage === 'claim') { look2(); if (within && F.t > .4 && Math.abs(ball.v.x) < .4 && !ball.b.carry) strike(-dir*3.4, .9); if (gather(d, e)) go2('scoop'); else if (F.t > 10) go2('smile'); return; }
+  if (F.stage === 'claim') { look2(); if (F.t > .4 && trapped()) { popOut(); if (F.t > 12) go2('smile'); return; } if (gather(d, e)) go2('scoop'); else if (F.t > 10) go2('smile'); return; }
   if (F.stage === 'scoop') {                                             // nose down to the ball, and with a flick it is up in the air; beside the goal it turns away from the net
     look2(); if (F.t - dt <= 0) F.side = Math.abs(me.x - g.x) < 3.2 ? -dir : Math.sign(me.h) || 1; turnTo(.80*F.side, 4); me.z = ease(me.z, -.25, 4, dt); me.wantDip = F.t > .35 && F.t < .85 ? .42 : 0; if (F.t > .95) { F.final = true; keepUp(5 + Math.floor(Math.random()*3), .85); go2('juggle'); } return;
   }
@@ -1574,8 +1583,8 @@ function foot(dt) {
   if (act.t > 60) { drop(); begin('still'); return; } if (stuckOn() && !within && !ball.b.carry) { fetchDown(); return; }
   if (F.stage === 'chase') {                                             // straight to the ball, from any side
     if (F.air) { if (underIt(e, 5 + Math.floor(Math.random()*3), .8)) { if (ball.b.carry) { F.air = false; go2('juggle'); } return; } if (ball.p.y < ball.r + .3) F.air = false; }
-    const slow = Math.abs(ball.v.x) < .8 && ball.p.y < ball.r + .06; look2(); if (far < -.6 && !within) { walk(ball.p.x - dir*1.6, 0, 3.4, .3); if (F.t > 1 && slow && (d < 3.2 || F.t > 5)) { F.t = -1.6; pounce(.6); after(.2, () => act.name === 'foot' && strike(-dir*rand(2.8, 3.6), rand(7.4, 8.2))); } return; }          // it lies behind the goal: a smack with the paws, and it comes flying over
-    if (gather(d, e)) { if (F.laps > 0) F.to = any(); else if (within || far < 1.6) F.to = back(); F.D = 0; go2('dribble'); } else if (F.t > 14) begin('still');
+    look2(); if (trapped()) { popOut(); return; }
+    if (gather(d, e)) { if (F.laps > 0) F.to = any(); else if (far < 1.6) F.to = back(); F.D = 0; go2('dribble'); } else if (F.t > 14) begin('still');
   } else if (F.stage === 'dribble') {                                    // comes round with the ball at its feet, and off it goes with it
     if (ball.b.carry !== 'feet') { go2('chase'); return; } const D = F.D ||= F.to == null ? dir : Math.sign(F.to - ball.p.x) || dir, off = wrap(D*Math.PI/2 - me.h), round = Math.abs(off) > .5; look2(); me.z = ease(me.z, -.32*ss(.1, .8, Math.cos(me.h)), 4, dt);
     me.wantTurn = Math.abs(off) > 2 ? -(Math.sign(me.h) || 1)*4.2 : clamp(off*5, -4.2, 4.2); me.wantV = round ? .5 : 3.7;          // always round by the front, where you see its face
@@ -1640,7 +1649,7 @@ function snore() {
     m.scale.setScalar(.20 + .24*k); m.material.opacity = ss(0, .18, k)*ss(1, .65, k)*me.asleep*.9; m.material.rotation = Math.sin(k*5 + i)*.22; });
 }
 /* the ball it is playing with: what the yard knows about it, before and after it has moved */
-function readBall() { const b = ball.b; if (!b) return; ball.r = b.r; if (!b.carry) { ball.p.set(b.x, b.y, b.z || 0); ball.v.set(b.vx, b.vy, 0); }
+function readBall() { const b = ball.b; if (!b) return; ball.r = b.r; if (ball.state === 'mouth' && b.carry !== 'mouth') ball.state = 'free'; if (!b.carry) { ball.p.set(b.x, b.y, b.z || 0); ball.v.set(b.vx, b.vy, 0); }
   if (b.hold && ball.state !== 'held') { if (b.carry) drop(); ball.state = 'held'; ball.wait = false; ball.near = 0; } else if (!b.hold && ball.state === 'held') { ball.state = 'free'; ball.near = 0; act.t = 0; act.step = 0; ball.wind = 0;
     const t = (b.vy + Math.sqrt(Math.max(0, b.vy*b.vy + 2*G*b.y)))/G, D = Math.abs(b.x + b.vx*t - me.x); ball.juggle = D < 1.2 ? 0 : D < 3.5 ? 2 : D < 7 ? 3 : 4; } }          // the further it is thrown, the longer the nose play before the catch
 function carryBall(dt) { const b = ball.b; if (!b) return; if (b.carry === 'nose') juggled(dt); else if (b.carry === 'feet') dribbled(dt); else if (b.carry === 'mouth') { ball.slip.multiplyScalar(Math.exp(-dt*20)); head.getWorldQuaternion(tq); tmp.set(0, -.01, .055).applyQuaternion(tq); ball.p.copy(bite).add(ball.slip).add(tmp); b.x = ball.p.x; b.y = ball.p.y; b.z = ball.p.z; b.vx = b.vy = 0; b.mesh.quaternion.copy(tq).multiply(ball.turn); } }
@@ -1653,16 +1662,17 @@ const pet = {
   /* something it does of its own accord */
   whim(what) {
     const spot = () => { perch = Math.random() < .3 ? null : place(); }; lastWhim = what;
-    if (what === 'ball' || what === 'foot') { const b = yard.balls[what === 'foot' ? 1 : 0]; spot(); drop(); Object.assign(ball, { b, state: 'free', wait: false, own: true, near: 0, juggle: Math.random() < .5 ? 2 : 0, solo: some([1, 2, 3]) }); begin(what); F.laps = some([2, 3, 4]); F.then = some(['goal', 'nose', 'nose']); F.air = false; }
-    else if (what === 'loaf') { spot(); begin('loaf', 'find'); C.len = rand(35, 95); C.doze = Math.random() < .65; }
+    if (what === 'ball' || what === 'foot') { const b = yard.balls[what === 'foot' ? 1 : 0]; spot(); drop(); Object.assign(ball, { b, state: 'free', wait: false, own: true, near: 0, juggle: Math.random() < .5 ? 2 : 0, solo: some([2, 3, 4]) }); begin(what); F.laps = some([2, 3, 4]); F.then = some(['goal', 'nose', 'nose']); F.air = false; }
+    else if (what === 'loaf') { spot(); begin('loaf', 'find'); C.len = rand(25, 55); C.doze = Math.random() < .5; }
+    else if (what === 'frolic') { spot(); begin('pet'); const a = some(['zoom', 'spin', 'bow', 'wiggle']); Q.push({ m: a }, ...(Math.random() < .6 ? [{ m: some(['zoom', 'bow', 'spin'].filter(m => m !== a)) }] : [])); }          // a sudden burst of joy, all by itself
     else if (what === 'water') begin('dine', 'drink'); else if (what === 'want') { perch = null; begin('want'); }
     else if (what === 'stretch') { begin('wake', 'spot'); C.self = true; } else if (what === 'bed') { perch = null; begin('nap', 'bed'); C.auto = rand(80, 200); }
     else { begin('roam'); C.stops = Array.from({ length: some([2, 3, 4]) }, () => ({ z: .05, x: me.x, face: .2, ...place(), v: rand(1.3, 2.4), len: rand(1.1, 2.4), side: some([-1, 1]) })); }
   },
-  home() { bored = 15; perch = null; C.self = false; C.auto = 900; if (act.name === 'nap') { if (C.stage === 'bed' && me.lie < .3 && act.step === 0) begin('still'); else { begin('wake', me.lie > .3 ? 'wake' : 'out'); } } else { drop(); ball.b = null; joy = 0; begin('nap', 'bed'); } },
+  home() { bored = 3; perch = null; C.self = false; C.auto = 900; if (act.name === 'nap') { if (C.stage === 'bed' && me.lie < .3 && act.step === 0) begin('still'); else { begin('wake', me.lie > .3 ? 'wake' : 'out'); } } else { drop(); ball.b = null; joy = 0; begin('nap', 'bed'); } },
   tap() { if (act.name === 'nap') this.home(); else enjoy(); },
   /* a ball was picked up or thrown */
-  toy(b, i) { if (act.name === 'nap' || act.name === 'dine' || act.name === 'wake') return; ball.own = false; ball.solo = 0; bored = 20; perch = null; if (ball.b !== b) { drop(); ball.b = b; ball.state = 'free'; } ball.wait = false; if (act.name !== (i ? 'foot' : 'ball')) begin(i ? 'foot' : 'ball'); act.t = 0; },
+  toy(b, i) { if (act.name === 'nap' || act.name === 'dine' || act.name === 'wake') return; ball.own = false; ball.solo = 0; bored = 4; stay(); if (ball.b !== b) { drop(); ball.b = b; ball.state = 'free'; } ball.wait = false; if (act.name !== (i ? 'foot' : 'ball')) begin(i ? 'foot' : 'ball'); act.t = 0; },
   fed() { if (['still', 'hi', 'pet', 'loaf', 'want', 'roam'].includes(act.name)) begin('dine', 'come'); },
   hungry() { if (!['still', 'want', 'roam'].includes(act.name)) return false; perch = null; begin('dine', yard.food.level ? 'come' : 'beg'); return true; },
   rest() { perch = null; C.auto = 1e9; C.self = false; drop(); ball.b = null; joy = 0; Q.length = 0; begin('nap', 'sleep'); Object.assign(me, { x: C.home.x, z: C.home.z, y: 0, h: C.out, up: 1, lie: 1, asleep: 1, v: 0, turn: 0 }); C.air = null; P.lift = 0; C.t = 9; },
@@ -1846,6 +1856,7 @@ function tick(dt) {
   me.v = ease(me.v, me.wantV*go, me.wantV > me.v ? 4.5 : 8, dt); me.turn = ease(me.turn, C.air ? 0 : me.wantTurn*Math.max(go, act.name === 'hi' ? 1 : .4*(1 - lie)), 12, dt);
   me.rise = ease(me.rise, me.wantRear, 5, dt); me.rear = Math.max(me.rise, P.lift); me.sky = ease(me.sky, me.wantSky, 7, dt); me.wave = ease(me.wave, me.wantWave, 9, dt); me.face = ease(me.face, me.wantFace, 5, dt); me.wavePhase = me.wave > .02 ? me.wavePhase + dt*11 : 0;
   me.h = wrap(me.h + me.turn*dt); me.x = clamp(me.x + Math.sin(me.h)*me.v*dt, -yard.half + .4, yard.half - .4); me.z += Math.cos(me.h)*me.v*dt;
+  if (act.name === 'foot' || act.name === 'ball' || act.name === 'pet') { const g = yard.goal, deep = (me.x - g.x)*g.F; if (deep > 0 && deep < 1.6 && Math.abs(me.z) < 1.1) me.x -= g.F*Math.min(deep, dt*4.5); }          // the net gives, and gently pushes it back out
   me.dip = ease(me.dip, me.wantDip, 11, dt); me.curl = ease(me.curl, me.wantCurl || clamp(me.turn*.05, -.3, .3)*up, 7, dt);
   const speed = Math.abs(me.v), stride = Math.max(ss(0, 1.5, speed), up*clamp(Math.abs(me.turn)*.09, 0, .4)), gallop = ss(1.9, 3, speed);
   me.gait += dt*(6.5 + speed*3.1)*(me.v < -.05 ? -1 : 1)*ss(0, .1, stride);
