@@ -170,20 +170,34 @@ export function football() {
   const len = Math.hypot(1, g), P = ico.map(q => q.map(c => c/len)), dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
   for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) if (dot(P[i], P[j]) > .4 && dot(P[j], P[k]) > .4 && dot(P[i], P[k]) > .4) {
     const c = [0, 1, 2].map(n => P[i][n] + P[j][n] + P[k][n]), l = Math.hypot(...c); faces.push(c.map(n => n/l)); }
-  const W = 1024, H = 512, cv = document.createElement('canvas'), bp = document.createElement('canvas'); cv.width = bp.width = W; cv.height = bp.height = H;
-  const cx = cv.getContext('2d'), cb = bp.getContext('2d'), im = cx.createImageData(W, H), ib = cb.createImageData(W, H);
+  // how far a direction is from the nearest seam, and whether its panel is black
+  const panel = n => { let one = -9, two = -9, black = 0;
+    for (const c of P) { const v = dot(n, c)/.9393; if (v > one) { two = one; one = v; black = 1; } else if (v > two) two = v; }
+    for (const c of faces) { const v = dot(n, c)/.9150; if (v > one) { two = one; one = v; black = 0; } else if (v > two) two = v; }
+    return [one - two, black]; };
+  const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d'), im = cx.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const a = x/W*Math.PI*2, b = y/H*Math.PI, n = [-Math.cos(a)*Math.sin(b), Math.cos(b), Math.sin(a)*Math.sin(b)]; let one = -9, two = -9, black = 0;
-    P.forEach(c => { const v = dot(n, c)/.9393; if (v > one) { two = one; one = v; black = 1; } else if (v > two) two = v; });
-    faces.forEach(c => { const v = dot(n, c)/.9150; if (v > one) { two = one; one = v; black = 0; } else if (v > two) two = v; });
-    const seam = ss(.016, .005, one - two), puff = ss(0, .07, one - two), k = (y*W + x)*4, base = black ? 26 : 246, grain = (Math.random() - .5)*5;
-    im.data[k] = lerp(base, 70, seam*(1 - black)) + grain; im.data[k+1] = lerp(base + black*2, 74, seam*(1 - black)) + grain; im.data[k+2] = lerp(base - (1 - black)*4 + black*6, 80, seam*(1 - black)) + grain; im.data[k+3] = 255;
-    ib.data[k] = ib.data[k+1] = ib.data[k+2] = 60 + 180*puff + grain; ib.data[k+3] = 255;
+    const a = x/W*Math.PI*2, b = y/H*Math.PI, [d, black] = panel([-Math.cos(a)*Math.sin(b), Math.cos(b), Math.sin(a)*Math.sin(b)]), k = (y*W + x)*4;
+    const deep = ss(.034, .004, d), base = black ? 24 : 236, grain = (Math.random() - .5)*4;          // it gets dark down in the seams
+    im.data[k] = lerp(base, black ? 8 : 74, deep) + grain; im.data[k+1] = lerp(base, black ? 8 : 74, deep) + grain; im.data[k+2] = lerp(base + (black ? 5 : -3), black ? 10 : 80, deep) + grain; im.data[k+3] = 255;
   }
-  cx.putImageData(im, 0, 0); cb.putImageData(ib, 0, 0);
-  const map = new THREE.CanvasTexture(cv), bump = new THREE.CanvasTexture(bp); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const m = new THREE.Mesh(new THREE.SphereGeometry(FOOT_R, 64, 40), new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.2, roughness: .42, clearcoat: .45, clearcoatRoughness: .3 }));
-  m.castShadow = m.receiveShadow = true; return m;
+  cx.putImageData(im, 0, 0); const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  // the panels really bulge out and the seams lie deeper, in the shape itself
+  const geo = new THREE.SphereGeometry(1, 224, 144), p = geo.attributes.position, nor = geo.attributes.normal, high = n => { const d = panel(n)[0]; return FOOT_R*(.945 + .055*(1 - (1 - Math.min(1, d/.15))**2.6)); };
+  const v = V(), e1 = V(), e2 = V(), A = V(), B = V(), C = V(), at = (o, d) => { o.copy(d).normalize(); return o.multiplyScalar(high([o.x, o.y, o.z])); }, E = .012;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize(); e1.set(Math.abs(v.y) > .9 ? 1 : 0, Math.abs(v.y) > .9 ? 0 : 1, 0).cross(v).normalize(); e2.crossVectors(v, e1);
+    at(A, C.copy(v).addScaledVector(e1, E)).sub(at(B, C.copy(v).addScaledVector(e1, -E))); const du = A.clone(); at(A, C.copy(v).addScaledVector(e2, E)).sub(at(B, C.copy(v).addScaledVector(e2, -E)));
+    du.cross(A).normalize(); nor.setXYZ(i, du.x, du.y, du.z); at(A, v); p.setXYZ(i, A.x, A.y, A.z);
+  }
+  const mat = new THREE.MeshPhysicalMaterial({ map, roughness: .40, clearcoat: .5, clearcoatRoughness: .22, envMapIntensity: .7 });
+  // light from the upper left, falling off round the ball: the side turned away and the underside go into shade, whichever way it has rolled
+  mat.onBeforeCompile = s => { s.uniforms.uL = { value: LIGHT }; s.fragmentShader = 'uniform vec3 uL;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+    vec3 wn = inverseTransformDirection(normal, viewMatrix); float lit = smoothstep(-.62, .92, dot(wn, uL)), rim = pow(1. - clamp(dot(normal, vec3(0., 0., 1.)), 0., 1.), 3.);
+    outgoingLight *= mix(vec3(.20, .23, .32), vec3(1.06), lit)*(1. - .38*rim*(1. - lit)); outgoingLight += vec3(.10, .085, .06)*smoothstep(-.2, -1., wn.y)*rim;
+    outgoingLight += vec3(.34, .33, .30)*pow(clamp(dot(wn, normalize(uL + inverseTransformDirection(vec3(0., 0., 1.), viewMatrix))), 0., 1.), 26.);
+    #include <opaque_fragment>`); };
+  const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m;
 }
 export const under = r => { const g = new THREE.Group(); touch(g, r*1.5, r*1.5, .5, true); return g; };
 
