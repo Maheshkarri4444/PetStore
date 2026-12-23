@@ -6,7 +6,7 @@ import WebKit
 // MARK: - What is remembered
 
 /// The height of the line in points, the height of the home in points (everything else follows it), and where each thing stands along the line.
-struct Spot: Codable { var base: Double; var size: Double; var things: [Double]? }
+struct Spot: Codable { var base: Double; var size: Double; var things: [Double]?; var climb: Bool? }
 
 enum Memory {
     private static let store = UserDefaults.standard
@@ -115,15 +115,15 @@ final class Desktop: NSPanel {
         if ignoresMouseEvents == over { ignoresMouseEvents = !over }
     }
     private var state: [String: Any] {
-        let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock > 0 ? dock : 48, size: min(230, frame.height*0.25))
-        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "dock": dock, "top": screen.map { max(0, $0.frame.maxY - $0.visibleFrame.maxY) } ?? 0, "saved": Memory.spot != nil, "edit": placing]
+        let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock, size: frame.height*0.1724)
+        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "climb": s.climb ?? false, "dock": dock, "top": screen.map { max(0, $0.frame.maxY - $0.visibleFrame.maxY) } ?? 0, "saved": Memory.spot != nil, "edit": placing]
     }
     private func heard(_ name: String, _ body: [String: Any]) {
         switch name {
         case "ready": ready = true; if Memory.spot != nil || placing { view.call("show", state) }
         case "save":
             guard let b = body["base"] as? Double, let s = body["size"] as? Double else { return }
-            Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double]); Memory.screen = screen?.id; rest(); saved()
+            Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double], climb: body["climb"] as? Bool); Memory.screen = screen?.id; rest(); saved()
         case "areas": let a = body["areas"] as? [Double] ?? []; areas = stride(from: 0, to: a.count - 3, by: 4).map { NSRect(x: a[$0], y: a[$0 + 1], width: a[$0 + 2], height: a[$0 + 3]) }; feel()
         case "cancel": rest(); cancelled()
         case "quit": NSApp.terminate(nil)

@@ -56,11 +56,11 @@ const slides = [...document.querySelectorAll('#text section')], dots = [...$('do
 let page = -1, since = 0, mouse = 0;
 
 /* all: 0 shows only the home, 1 the whole row. shift moves the home along, grow is where the slider stands */
-const full = 452/world.wide, big = 236/world.tall; world.look({ w: W, h: H, base: 60, scale: full, whole: true }); const row = world.spread();
+world.climbers(false, true); const full = 440/world.wide, big = 236/world.tall; world.look({ w: W, h: H, base: 60, scale: full, whole: true }); const row = world.spread();
 const s = new Springs({ all: 0, scale: big, y: -20, turn: .42, shift: 0, grow: 1 }, draw).tune('y', 150, 17).tune('scale', 130, 21).tune('all', 90, 17).tune('turn', 40, 12);
 function draw(a) {
   const all = clamp(a.all, 0, 1); world.pop = all; world.look({ base: H - a.y, scale: a.scale });
-  world.put(row.map((x, i) => i === 1 ? x*all + a.shift : x + (i === 0 ? Math.min(0, a.shift) : 0))); world.serve(); world.home.body.rotation.y = a.turn; world.render();
+  world.put(row.map((x, i) => i === 1 ? x*all + a.shift : x + (i === 0 ? Math.max(0, a.shift) : 0))); world.serve(); world.home.body.rotation.y = a.turn; world.render();
   $('line').style.transform = `translate3d(0, ${a.y}px, 0)`; const knob = W/2 - 75 + 12 + a.grow*112; $('slider').firstChild.style.transform = `translateX(${12 + a.grow*112}px)`;
   const [hx, hy] = world.spot(world.home.x, 1.6), k = page === 2 ? reach : 0, c = page === 1 ? [MAC.x + MAC.w - 46, a.y] : [hx + (knob + 7 - hx)*k, hy + (98 - hy)*k]; $('cursor').style.transform = `translate3d(${c[0]}px, ${c[1]}px, 0)`;
 }
@@ -69,7 +69,7 @@ let reach = 0;
 const acts = [
   t => ({ turn: .42 + mouse*.28 + Math.sin(t*.5)*.07 }),
   t => ({ y: FLOOR + 6 - (.5 - .5*Math.cos(Math.max(0, t - 1)*1.15))*80, turn: .42 }),
-  t => { const u = (Math.max(0, t - 1) % 8)/8, e = (a, b) => { const k = clamp((u - a)/(b - a), 0, 1); return k*k*(3 - 2*k); }; reach = e(.36, .46) - e(.88, .98); const grow = 1 - .62*(e(.48, .62) - e(.68, .82)); return { y: FLOOR, shift: -.62*(e(.04, .17) - e(.20, .33)), grow, scale: full*(.55 + .45*grow), turn: .42 }; },
+  t => { const u = (Math.max(0, t - 1) % 8)/8, e = (a, b) => { const k = clamp((u - a)/(b - a), 0, 1); return k*k*(3 - 2*k); }; reach = e(.36, .46) - e(.88, .98); const grow = 1 - .62*(e(.48, .62) - e(.68, .82)); return { y: FLOOR, shift: .62*(e(.04, .17) - e(.20, .33)), grow, scale: full*(.55 + .45*grow), turn: .42 }; },
 ];
 let ticking = false;
 function act(now) { if (page < 0) return; s.go(acts[page]((now - since)/1000)); requestAnimationFrame(act); }

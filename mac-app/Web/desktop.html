@@ -31,8 +31,10 @@
   #card { position: fixed; left: 50%; top: 64px; width: 420px; margin-left: -210px; padding: 20px 22px 18px; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 50px #0b162666, 0 0 0 .5px #0b162633; transform: translateY(-14px); transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); }
   body.editing #card { transform: translateX(var(--aside, 0px)); pointer-events: auto; } body.dragging #card { pointer-events: none; }
   #card h1 { font-size: 20px; } #card p { margin-top: 5px; }
-  #size { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; } #size > label { overflow: hidden; display: flex; align-items: center; gap: 14px; font-weight: 600; }
-  body.place #size { grid-template-rows: 1fr; opacity: 1; } body:not(.place) #size { visibility: hidden; } #size > label { padding: 0 3px; min-height: 0; line-height: 26px; } #size > label > * { margin-top: 14px; }
+  #size { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; } #size > div { overflow: hidden; min-height: 0; } #size label { display: flex; align-items: center; gap: 14px; padding: 0 3px; line-height: 26px; font-weight: 600; } #size label > * { margin-top: 14px; }
+  body.place #size { grid-template-rows: 1fr; opacity: 1; } body:not(.place) #size { visibility: hidden; }
+  #climb { -webkit-appearance: none; appearance: none; position: relative; margin-left: auto; width: 42px; height: 26px; border-radius: 13px; background: #17364d33; transition: background .2s; } #climb:checked { background: var(--roof); }
+  #climb::after { content: ""; position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0b162659; transition: transform .25s cubic-bezier(.2, .9, .25, 1); } #climb:checked::after { transform: translateX(16px); }
   input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--roof) var(--at, 50%), #17364d26 var(--at, 50%)); }
   input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px #0b162666, 0 0 0 .5px #0b162633; }
   #card nav { display: flex; align-items: center; gap: 6px; margin-top: 16px; } #card nav span { flex: 1; }
@@ -42,7 +44,7 @@
 <body class="base">
 <div id="veil" class="edit"></div>
 <div id="base" class="edit"><div id="grab"></div></div>
-<canvas id="home" role="img" aria-label="Your pet's home with food and water, steps to climb, two balls and a goal"></canvas>
+<canvas id="home" role="img" aria-label="Your pet's home with food and water, two balls and a goal"></canvas>
 <div class="thing" tabindex="-1" role="button" aria-label="Food and water"></div>
 <div class="thing" tabindex="-1" role="button" aria-label="Home"></div>
 <div class="thing" tabindex="-1" role="button" aria-label="Steps to climb"></div>
@@ -52,16 +54,16 @@
 <div id="knob" role="slider" tabindex="0" aria-label="Height of the base" aria-orientation="vertical"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l4-4 4 4M2 12l4 4 4-4"/></svg><span id="where"></span></div>
 <div id="card" class="edit" role="dialog" aria-labelledby="title">
   <h1 id="title"></h1><p id="note"></p>
-  <div id="size"><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of everything"></label></div>
+  <div id="size"><div><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of everything"></label><label><span>Show climbers</span> <input id="climb" type="checkbox" role="switch"></label></div></div>
   <nav><button id="quit">Quit petStore</button><span></span><button id="back"></button><button id="next" class="main"></button></nav>
 </div>
 <script type="module">
 import { World } from './world.js';
 import { Springs, clamp, calm, tell } from './motion.js';
 const $ = id => document.getElementById(id), body = document.body, world = new World($('home')), frames = [...document.querySelectorAll('.thing')], N = world.things.length;
-let now = { base: 90, size: 200, things: null }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false; const doing = n => step === n || step === 'all', PACK = N + 2;          // step: 'rest', 'base' and then 'place' the first time, 'all' for the settings later on
+let now = { base: 90, size: 200, things: null, climb: false }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false; const doing = n => step === n || step === 'all', PACK = N + 2;          // step: 'rest', 'base' and then 'place' the first time, 'all' for the settings later on
 
-/* base: points up from the bottom edge. size: how tall the home is, in points; everything else keeps its proportion to it. things: where each one stands, in units from the middle */
+/* base: points up from the bottom edge. size: how tall the home is, in points; everything else keeps its proportion to it. things: where each one stands, in units from the middle. climb: whether the steps are there */
 const scale = size => size/world.tall, limits = () => { const wide = innerWidth/world.wide*world.tall; return { size: [Math.min(90, wide), Math.min(wide, innerHeight*.62)], base: [0, innerHeight*.55] }; };
 const tidy = s => { const l = limits(), base = clamp(s.base, ...l.base); return { ...s, base, size: clamp(s.size, l.size[0], Math.min(l.size[1], innerHeight - 40 - base)) }; };
 const s = new Springs({ base: 0, size: 200, x0: 0, x1: 0, x2: 0, x3: 0, lift: 0 }, a => { arrange(a); wake(); }).tune('base', 420, 38).tune('size', 260, 32).tune('lift', 330, 17); for (let i = 0; i < N; i++) s.tune('x' + i, 420, 38);
@@ -91,8 +93,8 @@ let told = '';
 
 function move(to, instantly, held = -1) {
   if ('base' in to && !('size' in to)) to.base = Math.min(to.base, innerHeight - 40 - now.size);          // the roof stays on the screen
-  now = tidy({ ...now, ...to }); world.look({ w: innerWidth, h: innerHeight, scale: scale(now.size) });
-  if (now.things?.length !== N) now.things = world.spread();
+  now = { ...now, ...to }; world.climbers(now.climb, instantly); $('climb').checked = now.climb; frames[2].hidden = !now.climb; now = tidy(now); world.look({ w: innerWidth, h: innerHeight, scale: scale(now.size) });
+  if (now.things?.length !== N) now.things = world.usual();
   const xs = world.settle(now.things, held); if (held >= 0) now.things = xs;
   const v = { base: now.base, size: now.size }; xs.forEach((x, i) => v['x' + i] = x); instantly ? s.set(v) : s.go(v);
   const [a, b] = limits().size, f = b > a ? (now.size - a)/(b - a) : 1; $('range').value = f*1000; $('range').style.setProperty('--at', f*100 + '%');
@@ -138,12 +140,13 @@ addEventListener('pointermove', e => {
 });
 function drop() { if (!drag) return; if (drag.ball) { const b = drag.ball, v = Math.hypot(b.vx, b.vy), f = Math.min(1, 13/(v || 1)); b.hold = null; b.vx *= f; b.vy *= f; } if (drag.pack && !drag.moved && world.pour()) wake(); drag = null; body.classList.remove('dragging'); frames.forEach(f => f.classList.remove('held')); s.go({ lift: 0 }); if (step === 'rest') settled(); }
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+$('climb').onchange = e => { move({ climb: e.target.checked }); wake(); };
 $('range').oninput = e => { const [a, b] = limits().size; move({ size: a + (b - a)*e.target.value/1000 }); };
 addEventListener('keydown', e => {
   if (step === 'rest') return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], i = frames.indexOf(e.target);
   if (e.key === 'Escape') { if (step === 'place') go('base'); else if (step === 'all') finish(false); }
   else if (e.key === 'Enter') { if (e.repeat) e.preventDefault(); else if (e.target.tagName !== 'BUTTON') $('next').click(); }          // holding Enter down does not run through both steps
-  else if (arrow && doing('base') && i < 0 && e.target !== $('range')) { e.preventDefault(); move({ base: now.base + arrow[1]*k }); }
+  else if (arrow && doing('base') && i < 0 && e.target.tagName !== 'INPUT') { e.preventDefault(); move({ base: now.base + arrow[1]*k }); }
   else if (arrow && i >= 0) { e.preventDefault(); if (arrow[0]) { const xs = world.settle(now.things); xs[i] += arrow[0]*k/scale(now.size); move({ things: xs }, false, i); } else move({ size: now.size + arrow[1]*k }); }
 });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -151,11 +154,11 @@ addEventListener('resize', () => { move({}, true); world.render(); });
 
 /* called by the app */
 window.petStore = {
-  show(state) { dock = state.dock || 0; world.look({ top: state.top || 0 }); saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null }, true); if (!served) { served = true; world.food.empty(); world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
+  show(state) { dock = state.dock || 0; world.look({ top: state.top || 0 }); saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null, climb: !!state.climb }, true); if (!served) { served = true; world.food.empty(); world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
   edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', false); cover(true); go(saved ? 'all' : 'base'); },
 };
 tell('ready');
-if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: 200, dock: 78, top: 24, saved: location.search.includes('saved'), edit: !location.search.includes('rest') }); }          // opened in a browser, to work on it
+if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: innerHeight*.1724, dock: 78, climb: location.search.includes('climb'), top: 24, saved: location.search.includes('saved'), edit: !location.search.includes('rest') }); }          // opened in a browser, to work on it
 </script>
 </body>
 </html>

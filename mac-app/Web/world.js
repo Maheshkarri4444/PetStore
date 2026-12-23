@@ -1,4 +1,4 @@
-// The play area on the base line, from left to right: food and water, the home, the steps to climb, and the balls with the goal.
+// The play area on the base line, usually from left to right: the home, food and water, the steps to climb if they are wanted, and the balls with the goal.
 // One unit here is one unit on the puppy's page. x runs along the base line with 0 in the middle of the screen, y is up, z comes toward you.
 import * as THREE from 'three';
 import { V, LIGHT, daylight, home, steps, bowls, tennisBall, football, under, goalWithNet, sway, STEP, GAP, TABLE, BOWL, APART, BALL_R, FOOT_R, GOAL } from './things.js';
@@ -28,7 +28,7 @@ export class World {
   air() { const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(daylight(), .02).texture; this.scene.environmentIntensity = .62; pm.dispose(); }
 
   furnish() {
-    const made = NAMES.map(name => { const g = new THREE.Group(), body = new THREE.Group(); g.add(body); this.scene.add(g); return { name, g, body, x: 0, lift: 0, flip: 1, turn: 1, shapes: [], segs: [], dots: [] }; });
+    const made = NAMES.map(name => { const g = new THREE.Group(), body = new THREE.Group(); g.add(body); this.scene.add(g); return { name, g, body, x: 0, lift: 0, flip: 1, turn: 1, off: false, size: 1, shapes: [], segs: [], dots: [] }; });
     [this.bowls, this.home, this.climb, this.goal] = made; this.things = made;
     this.food = bowls(this.bowls.body); this.bowls.body.position.z = .10;
     // everything is turned the same way, toward the play area on the right: the door looks at the steps and the balls
@@ -70,20 +70,32 @@ export class World {
 
   /* ---------------------------------------------------------------- the order along the line */
   get tall() { return rise(this.home.top); }                                         // the height of the home as it is seen
-  get wide() { return this.things.reduce((s, t) => s + t.l + t.r, 0) + ROOM*2 + WIDE + EDGE*2; }          // the least room all of it needs
+  get row() { return this.things.filter(t => !t.off); }
+  /* the steps are only there for those who want them */
+  climbers(on, now) {
+    const t = this.climb; if (now) t.size = on ? 1 : 0; if (t.off === !on) return; t.off = !on;
+    for (const b of this.balls) if (!b.home) { b.idle = false; b.still = 0; if (b.on === t) b.on = null; }          // a ball that lay on them falls down
+  }
+  get wide() { const row = this.row; return row.reduce((s, t) => s + t.l + t.r, 0) + ROOM*(row.length - 1) + (this.climb.off ? 0 : WIDE - ROOM) + EDGE*2; }          // the least room all of it needs
   half() { return this.view.w/2/this.view.scale; }
   L(t) { return t.flip > 0 ? t.l : t.r; } R(t) { return t.flip > 0 ? t.r : t.l; }
   gap(a, b) { return a !== b && [a, b].every(t => t === this.home || t === this.climb) ? WIDE : ROOM; }
   /* the home and the goal always look toward the rest of the row */
   turns(order) { order.forEach((t, i) => { if (t === this.home) t.flip = i < 2 ? 1 : -1; if (t === this.goal) t.flip = i < 2 ? -1 : 1; }); }
-  spread() { this.turns(this.things); const free = Math.max(0, Math.min(this.half()*2 - this.wide, 1.6)), xs = []; let x = -(this.wide - EDGE*2 + free*.75)/2; this.things.forEach((t, i) => { xs.push(x + this.L(t)); x += this.L(t) + this.R(t) + (this.things[i + 1] ? this.gap(t, this.things[i + 1]) : 0) + free/4; }); return xs; }
+  /* close together in the middle: for the welcome window */
+  spread() {
+    const row = [this.home, this.bowls, this.climb, this.goal].filter(t => !t.off), free = Math.max(0, Math.min(this.half()*2 - this.wide, 1.6)), xs = this.things.map(() => 0); this.turns(row); let x = -(this.wide - EDGE*2 + free/4*(row.length - 1))/2;
+    row.forEach((t, i) => { xs[this.things.indexOf(t)] = x + this.L(t); x += this.L(t) + this.R(t) + (row[i + 1] ? this.gap(t, row[i + 1]) : 0) + free/4; }); return xs;
+  }
+  /* how everything stands at first: the home at the left edge, food next to it, room for the steps, and the goal at the right edge */
+  usual() { const h = this.half(); return this.settle([5.64 - h, this.home.l + EDGE - h, 10.02 - h, h - EDGE - this.goal.r]); }
   /* any order is fine: whoever is further left stands further left. keeps some room between all of them and all of them on the screen; the one being dragged makes the others step aside */
   settle(want, first = -1) {
-    const T = this.things, n = T.length, mid = i => want[i] + (this.R(T[i]) - this.L(T[i]))/2, o = T.map((_, i) => i).sort((a, b) => mid(a) - mid(b)); this.turns(o.map(i => T[i]));
+    const T = this.things, mid = i => want[i] + (this.R(T[i]) - this.L(T[i]))/2, o = T.map((_, i) => i).filter(i => !T[i].off).sort((a, b) => mid(a) - mid(b)), n = o.length; this.turns(o.map(i => T[i]));
     const x = o.map(i => want[i]), t = o.map(i => T[i]), f = o.indexOf(first), need = (i, j) => this.R(t[i]) + this.gap(t[i], t[j]) + this.L(t[j]), lo = -this.half() + EDGE, hi = -lo;
     const right = from => { for (let i = Math.max(1, from); i < n; i++) x[i] = Math.max(x[i], x[i - 1] + need(i - 1, i)); }, left = from => { for (let i = Math.min(n - 2, from); i >= 0; i--) x[i] = Math.min(x[i], x[i + 1] - need(i, i + 1)); };
     if (f >= 0) { let a = lo + this.L(t[0]), b = hi - this.R(t[n - 1]); for (let i = 0; i < f; i++) a += need(i, i + 1); for (let i = n - 1; i > f; i--) b -= need(i - 1, i); x[f] = Math.max(a, Math.min(b, x[f])); right(f + 1); left(f - 1); }
-    x[0] = Math.max(x[0], lo + this.L(t[0])); right(1); x[n - 1] = Math.min(x[n - 1], hi - this.R(t[n - 1])); left(n - 2); const back = []; o.forEach((i, k) => back[i] = x[k]); return back;
+    x[0] = Math.max(x[0], lo + this.L(t[0])); right(1); x[n - 1] = Math.min(x[n - 1], hi - this.R(t[n - 1])); left(n - 2); const back = [...want]; o.forEach((i, k) => back[i] = x[k]); return back;
   }
   put(xs) {
     this.things.forEach((t, i) => {
@@ -111,10 +123,10 @@ export class World {
         const f = this.hit(b, nx, ny, deep, o.bounce);
         if (ny > .3) on = t; if (ny > .9) floor = true; if (o.net && f > .5) { this.swing.hit.copy(this.netAt((px - t.x)*t.flip, py)); this.swing.force = Math.min(.42, f*.075)*(b.r/FOOT_R); this.swing.t = 0; }
       };
-      for (const t of this.things) { if (b.x + b.r < t.x - this.L(t) - .3 || b.x - b.r > t.x + this.R(t) + .3) continue; this.meet(t, b.x, b.y, b.r, touch); }
+      for (const t of this.row) { if (b.x + b.r < t.x - this.L(t) - .3 || b.x - b.r > t.x + this.R(t) + .3) continue; this.meet(t, b.x, b.y, b.r, touch); }
       if (b.y < b.r) { this.hit(b, 0, 1, b.r - b.y, 1); floor = true; }
       if (b.x < b.r - wall) this.hit(b, 1, 0, b.r - wall - b.x, .8); else if (b.x > wall - b.r) this.hit(b, -1, 0, b.x - wall + b.r, .8); const roof = this.roof(b.r); if (b.y > roof) this.hit(b, 0, -1, b.y - roof, .8);
-      if (!b.hold && this.deep(b) > b.r*.22) { b.stuck += dt; if (b.stuck > .05) this.leave(b); } else b.stuck = 0;
+      if (!b.hold && this.deep(b) > b.r*.05) { b.stuck += dt; if (b.stuck > .05) this.leave(b); } else b.stuck = 0;
       b.on = on; if (floor && !b.hold) { const k = Math.exp(-dt*b.drag*2.2), v = Math.hypot(b.vx, b.vy), stop = v < .25 ? Math.exp(-dt*3) : 1; b.vx *= k*stop; b.spin *= k*stop; }
       b.mesh.quaternion.premultiply(roll.setFromAxisAngle(out, -b.spin*dt));
       if (b.hold || !(floor || on) || Math.hypot(b.x - b.sx, b.y - b.sy) > .012) { b.still = 0; b.sx = b.x; b.sy = b.y; } else b.still += dt;          // at rest: has not gone anywhere for a while
@@ -142,7 +154,7 @@ export class World {
     for (const c of t.dots) thin(c.x, c.y, c.r, c);
   }
   roof(r) { const { h, base, scale, top = 0 } = this.view; return Math.max(r*2, fall((h - base - top)/scale - r*1.12)); }          // the top of the screen, for a ball of this size
-  deep(b, x = b.x, y = b.y) { let most = 0; for (const t of this.things) this.meet(t, x, y, b.r, (nx, ny, d) => { most = Math.max(most, d); }); return most; }
+  deep(b, x = b.x, y = b.y) { let most = 0; for (const t of this.row) this.meet(t, x, y, b.r, (nx, ny, d) => { most = Math.max(most, d); }); return most; }
   /* squeezed in, because something was put where the ball lay: it hops out in front to the nearest free place */
   leave(b) {
     const wall = this.half() - b.r - .02, other = this.balls.find(o => o !== b); b.stuck = 0; let to = null;
@@ -159,7 +171,7 @@ export class World {
   tick(dt) {
     this.last = Math.min(this.last + dt, .06); while (this.last >= 1/300) { this.step(1/300); this.last -= 1/300; }
     const s = this.swing; if (s.t < 2.3) { s.t += dt; sway(this.nets, s.hit, s.force, s.t); }
-    const pouring = this.food.tick(dt); let turning = false; for (const t of this.things) if (t.turn !== t.flip) { turning = true; t.turn += Math.sign(t.flip - t.turn)*Math.min(Math.abs(t.flip - t.turn), dt*8); if (t === this.goal) for (const b of this.balls) if (b.home) b.x = t.x + b.spot*t.turn; }
+    const pouring = this.food.tick(dt); let turning = false; { const c = this.climb, to = c.off ? 0 : 1; if (c.size !== to) { turning = true; c.size += Math.sign(to - c.size)*Math.min(Math.abs(to - c.size), dt*5); } } for (const t of this.things) if (t.turn !== t.flip) { turning = true; t.turn += Math.sign(t.flip - t.turn)*Math.min(Math.abs(t.flip - t.turn), dt*8); if (t === this.goal) for (const b of this.balls) if (b.home) b.x = t.x + b.spot*t.turn; }
     return pouring || turning || s.t < 2.3 || this.balls.some(b => !b.idle);
   }
 
@@ -172,7 +184,7 @@ export class World {
     const { w, h, base, scale, whole } = this.view, dpr = Math.min(devicePixelRatio || 1, 2), low = whole ? base : .6*scale, tall = whole ? h : Math.ceil(5.6*scale), size = [w, tall, dpr].join();
     if (size !== this.size) { this.size = size; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, tall); }
     this.canvas.style.transform = whole ? 'none' : `translate3d(0, ${h - base - tall + low}px, 0)`;
-    this.things.forEach(t => { const k = t === this.home ? 1 : Math.max(.001, this.pop); t.g.position.set(t.x, t.lift, 0); t.g.scale.set(k*(Math.abs(t.turn) < .06 ? .06 : t.turn), k, k); });
+    this.things.forEach(t => { const k = t === this.home ? 1 : Math.max(.001, this.pop*ease(0, 1, t.size)); t.g.visible = t.size > 0; t.g.position.set(t.x, t.lift, 0); t.g.scale.set(k*(Math.abs(t.turn) < .06 ? .06 : t.turn), k, k); });
     for (const b of this.balls) { const up = b.on ? b.on.lift : b.home ? this.goal.lift : 0, k = Math.max(.001, this.pop); b.mesh.position.set(b.x, b.y + up, b.out*1.5); b.mesh.scale.setScalar(k); const f = clamp(1 - (b.y - b.r)/(b.r*3), 0, 1); b.shade.position.set(b.x, .002, 0); b.shade.scale.setScalar(k); b.shade.visible = f > .01; b.shade.children[0].material.opacity = .5*f; }
     const n = 1, near = n/FAR, list = [...this.things, ...this.balls]; this.camera.cameras.forEach((c, i) => {
       // a ball is always seen straight on, also high up, so it stays round; at the goal it shares the goal's view, so it sits exactly behind the posts and in the net
@@ -180,10 +192,11 @@ export class World {
       c.position.set(x, EYE + SIN*FAR + COS*up, COS*FAR - SIN*up); c.projectionMatrix.makePerspective((-w/2/scale - x)*near, (w/2/scale - x)*near, (LINE - to + (tall - low)/scale)*near, (LINE - to - low/scale)*near, n, 60); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); c.updateMatrixWorld(); c.viewport.set(0, 0, Math.floor(w*dpr), Math.floor(tall*dpr));
     });
     { // each thing has its own piece of the floor, for the shadows
-      const o = this.things.map((t, i) => i).sort((a, b) => this.things[a].x - this.things[b].x), edge = k => { const a = this.things[o[k - 1]], b = this.things[o[k]]; return !a ? -60 : !b ? 60 : Math.max(b.x - this.L(b) + (b === this.goal && b.flip > 0 ? .1 : 0), a === this.home ? a.x + this.R(a) + .8 : -99); };          // shadows fall to the right, so they stay on one piece
+      this.floors.forEach((f, i) => { f.visible = !this.things[i].off; });
+      const o = this.things.map((t, i) => i).filter(i => !this.things[i].off).sort((a, b) => this.things[a].x - this.things[b].x), edge = k => { const a = this.things[o[k - 1]], b = this.things[o[k]]; return !a ? -60 : !b ? 60 : Math.max(b.x - this.L(b) + (b === this.goal && b.flip > 0 ? .1 : 0), a === this.home ? a.x + this.R(a) + .8 : -99); };          // shadows fall to the right, so they stay on one piece
       o.forEach((i, k) => { const l = edge(k), r = edge(k + 1); this.floors[i].position.x = (l + r)/2; this.floors[i].scale.x = r - l; });
     }
-    const s = this.sun.shadow.camera, xs = this.things.flatMap(t => [t.x - this.L(t), t.x + this.R(t)]).concat(this.balls.map(b => b.x)), l = Math.min(...xs) - .6, r = Math.max(...xs) + .6, mid = (l + r)/2, reach = (r - l)/2*Math.sqrt(1 - LIGHT.x*LIGHT.x) + 1.5;
+    const s = this.sun.shadow.camera, xs = this.row.flatMap(t => [t.x - this.L(t), t.x + this.R(t)]).concat(this.balls.map(b => b.x)), l = Math.min(...xs) - .6, r = Math.max(...xs) + .6, mid = (l + r)/2, reach = (r - l)/2*Math.sqrt(1 - LIGHT.x*LIGHT.x) + 1.5;
     this.sun.position.copy(LIGHT).multiplyScalar(30); this.sun.position.x += mid; this.sun.target.position.set(mid, 0, 0); if (s.top !== reach) { s.top = reach; s.bottom = -reach; s.left = -4; s.right = 4; s.near = 5; s.far = 60; s.updateProjectionMatrix(); }
     this.renderer.render(this.scene, this.camera);
   }
