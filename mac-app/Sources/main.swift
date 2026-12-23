@@ -82,7 +82,7 @@ final class PageView: WKWebView, WKScriptMessageHandler, WKNavigationDelegate {
 // MARK: - The desktop
 
 /// One see-through window over the whole screen. It lies on the desktop, behind every other window, and lets all clicks through;
-/// while the home is being placed it comes to the front. Only the things on it can be grabbed with the mouse, and that never takes you out of the app you are in.
+/// while the home is being placed it comes to the front. Only the balls and the food packet on it answer to the mouse, and that never takes you out of the app you are in.
 final class Desktop: NSPanel {
     private var view: PageView!
     private(set) var placing = false
@@ -108,7 +108,7 @@ final class Desktop: NSPanel {
     private func lie() {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1); ignoresMouseEvents = true
     }
-    /// Takes the mouse only while it is over one of the things; everywhere else the desktop below is as usual.
+    /// Takes the mouse only while it is over a ball or the packet; everywhere else the desktop below is as usual.
     func feel(at p: NSPoint = NSEvent.mouseLocation) {
         guard !placing, NSEvent.pressedMouseButtons == 0 else { return }
         let here = NSPoint(x: p.x - frame.minX, y: frame.maxY - p.y), over = areas.contains { $0.contains(here) }
@@ -116,7 +116,7 @@ final class Desktop: NSPanel {
     }
     private var state: [String: Any] {
         let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock > 0 ? dock : 48, size: min(230, frame.height*0.25))
-        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "dock": dock, "saved": Memory.spot != nil, "edit": placing]
+        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "dock": dock, "top": screen.map { max(0, $0.frame.maxY - $0.visibleFrame.maxY) } ?? 0, "saved": Memory.spot != nil, "edit": placing]
     }
     private func heard(_ name: String, _ body: [String: Any]) {
         switch name {
@@ -124,7 +124,6 @@ final class Desktop: NSPanel {
         case "save":
             guard let b = body["base"] as? Double, let s = body["size"] as? Double else { return }
             Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double]); Memory.screen = screen?.id; rest(); saved()
-        case "moved": if !placing, var s = Memory.spot, let t = body["things"] as? [Double] { s.things = t; Memory.spot = s }          // dragged on the desktop itself
         case "areas": let a = body["areas"] as? [Double] ?? []; areas = stride(from: 0, to: a.count - 3, by: 4).map { NSRect(x: a[$0], y: a[$0 + 1], width: a[$0 + 2], height: a[$0 + 3]) }; feel()
         case "cancel": rest(); cancelled()
         case "quit": NSApp.terminate(nil)
@@ -202,7 +201,7 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         if Memory.spot == nil { greet() } else { showDesktop(); if !atLogin { desktop?.place() } }
     }
-    /// Opening petStore again while it is running brings the base line and the handles back.
+    /// Opening petStore again while it is running brings the settings back: base, size and positions.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if let w = welcome { w.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true) } else { showDesktop(underPointer: true); desktop?.place() }
         return false

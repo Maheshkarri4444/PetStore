@@ -9,6 +9,7 @@ const TILT = .30, SIN = Math.sin(TILT), COS = Math.cos(TILT), FRONT = .74, FAR =
 const lens = (y, z) => { const near = FAR/(FAR - (y - EYE)*SIN - z*COS); return [((y - EYE)*COS - z*SIN)*near, near]; }, LINE = lens(0, FRONT)[0];          // how high a point is seen, and how much larger
 const rise = y => lens(y, 0)[0] - LINE, fall = v => { v += LINE; return EYE + v*FAR/(COS*FAR + v*SIN); };                    // from the plane of the balls to the picture, and back
 const FACE = .42, G = 8.5, ROOM = .42, WIDE = 1.16, EDGE = .24;       // WIDE: the football can roll through between the home and the steps
+const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a)/(b - a))); return t*t*(3 - 2*t); };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export class World {
@@ -27,9 +28,9 @@ export class World {
   air() { const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(daylight(), .02).texture; this.scene.environmentIntensity = .62; pm.dispose(); }
 
   furnish() {
-    const made = NAMES.map(name => { const g = new THREE.Group(), body = new THREE.Group(); g.add(body); this.scene.add(g); return { name, g, body, x: 0, lift: 0, flip: 1, turn: 1, segs: [], dots: [] }; });
+    const made = NAMES.map(name => { const g = new THREE.Group(), body = new THREE.Group(); g.add(body); this.scene.add(g); return { name, g, body, x: 0, lift: 0, flip: 1, turn: 1, shapes: [], segs: [], dots: [] }; });
     [this.bowls, this.home, this.climb, this.goal] = made; this.things = made;
-    bowls(this.bowls.body); this.bowls.body.position.z = .10;
+    this.food = bowls(this.bowls.body); this.bowls.body.position.z = .10;
     // everything is turned the same way, toward the play area on the right: the door looks at the steps and the balls
     home(this.home.body); this.home.body.rotation.y = FACE; this.home.body.position.z = -.92;
     steps(this.climb.body, .24);
@@ -39,20 +40,20 @@ export class World {
     for (const t of made) { const h = this.outline(t.body); t.l = -h.l; t.r = h.r; t.top = h.t; t.hull = h.hull; }
 
     // what is solid, in the plane the balls move in
-    const line = (t, pts, o = {}) => { for (let i = 1; i < pts.length; i++) t.segs.push({ a: pts[i - 1], b: pts[i], bounce: 1, ...o }); }, box = (l, r, b, t) => [[l, b], [l, t], [r, t], [r, b], [l, b]];
-    for (const s of [-APART, APART]) line(this.bowls, [[s - BOWL.foot, 0], [s - BOWL.out, BOWL.rim], [s, BOWL.rim + .07], [s + BOWL.out, BOWL.rim], [s + BOWL.foot, 0]], { bounce: .7 });
-    line(this.home, [...this.home.hull, this.home.hull[0]], { bounce: .8 });
+    const line = (t, pts, o = {}) => { for (let i = 1; i < pts.length; i++) t.segs.push({ a: pts[i - 1], b: pts[i], bounce: 1, ...o }); }, box = (l, r, b, t) => [[l, b], [l, t], [r, t], [r, b]], solid = (t, pts, bounce) => t.shapes.push({ pts, bounce });
+    for (const s of [-APART, APART]) solid(this.bowls, [[s - BOWL.foot, 0], [s - BOWL.out, BOWL.rim], [s, BOWL.rim + .07], [s + BOWL.out, BOWL.rim], [s + BOWL.foot, 0]], .7);
+    solid(this.home, this.home.hull, .8);
     for (let i = 0; i < 3; i++) {
-      const x = (i - 1)*GAP, top = STEP*(i + 1), half = TABLE.d/2/Math.cos(.24), leg = half - .13; line(this.climb, box(x - half, x + half, top - TABLE.th - .02, top));
+      const x = (i - 1)*GAP, top = STEP*(i + 1), half = TABLE.d/2/Math.cos(.24), leg = half - .13; solid(this.climb, box(x - half, x + half, top - TABLE.th - .02, top), 1);
       if (i) for (const s of [-1, 1]) this.climb.dots.push({ x: x + s*leg, y: (top - TABLE.th)*.45, r: .03, bounce: .7 });
     }
     const x0 = -cz*Math.tan(a), k = 1/Math.cos(a); this.mouth = x0;
-    line(this.goal, [[x0, GOAL.h], [x0 + GOAL.top*k, GOAL.h - .02], [x0 + GOAL.deep*k, 0]], { bounce: .16, net: true }); this.goal.dots.push({ x: x0, y: GOAL.h, r: .068, bounce: .8 });
+    line(this.goal, [[x0, GOAL.h], [x0 + GOAL.top*k, GOAL.h - .02], [x0 + GOAL.deep*k, 0]], { bounce: .16, net: true, k }); this.goal.dots.push({ x: x0, y: GOAL.h, r: .068, bounce: .8, k });          // k: the net stands at an angle to the way the balls move, so the round side of a ball meets it earlier
     this.netAt = (x, y) => { const lz = (x - x0)/k; return V((cz - lz*Math.sin(a))*k, y, lz); };
     this.goal.solidL = this.goal.l; this.goal.l = -x0 + 2.42;          // the balls wait in front of it, and that room belongs to it
 
     this.balls = [[tennisBall(), BALL_R, .74, .30, x0 - 2.12], [football(), FOOT_R, .62, .22, x0 - 1.22]].map(([mesh, r, bounce, drag, spot], n) => {
-      const shade = under(r); mesh.rotation.set(.5, .4 + n, .2); this.scene.add(mesh, shade); return { mesh, shade, r, bounce, drag, spot, m: n ? 6 : 1, x: 0, y: r, vx: 0, vy: 0, spin: 0, on: null, idle: true, still: 0, sx: 0, sy: 0, home: true, hold: null };
+      const shade = under(r); mesh.rotation.set(.5, .4 + n, .2); this.scene.add(mesh, shade); return { mesh, shade, r, bounce, drag, spot, m: n ? 6 : 1, x: 0, y: r, vx: 0, vy: 0, spin: 0, on: null, idle: true, still: 0, sx: 0, sy: 0, home: true, hold: null, free: null, out: 0, stuck: 0 };
     });
     this.things.forEach((t, i) => t.g.traverse(o => o.layers.set(i))); this.balls.forEach((b, i) => { for (const o of [b.mesh, b.shade]) o.traverse(q => q.layers.set(4 + i)); }); this.scene.traverse(o => { o.frustumCulled = false; });
     this.camera.cameras = [...this.things, ...this.balls].map((o, i) => { const c = new THREE.PerspectiveCamera(); c.layers.set(i); c.rotation.x = -TILT; c.viewport = new THREE.Vector4(); return c; }); this.xs = this.things.map(() => 0);
@@ -91,7 +92,7 @@ export class World {
     });
     for (const b of this.balls) if (!b.home) b.idle = false; else b.x = this.goal.x + b.spot*this.goal.turn;
   }
-  serve() { for (const b of this.balls) Object.assign(b, { x: this.goal.x + b.spot*this.goal.flip, y: b.r, vx: 0, vy: 0, spin: 0, on: null, idle: true, home: true, hold: null }); }
+  serve() { for (const b of this.balls) Object.assign(b, { x: this.goal.x + b.spot*this.goal.flip, y: b.r, vx: 0, vy: 0, spin: 0, on: null, idle: true, home: true, hold: null, free: null, out: 0, stuck: 0 }); }
 
   /* ---------------------------------------------------------------- the balls */
   hit(b, nx, ny, deep, bounce) {                                                    // pushed out along the normal, thrown back, and set rolling by the rub
@@ -103,19 +104,17 @@ export class World {
     const wall = this.half();
     for (const b of this.balls) {
       if (b.idle) continue;
-      if (b.hold) { const k = Math.min(1, dt*90), dx = (b.hold[0] - b.x)*30, dy = (b.hold[1] - b.y)*30, f = Math.min(1, 38/(Math.hypot(dx, dy) || 1)); b.vx += (dx*f - b.vx)*k; b.vy += (dy*f - b.vy)*k; b.spin *= 1 - dt*4; } else b.vy -= G*dt;
-      b.x += b.vx*dt; b.y += b.vy*dt; let on = null, floor = false;
-      const near = (px, py, r, o, t) => {
-        const ux = b.x - px, uy = b.y - py, d = Math.hypot(ux, uy); if (d >= b.r + r || d < 1e-6) return; const nx = ux/d, ny = uy/d, f = this.hit(b, nx, ny, b.r + r - d, o.bounce);
+      if (b.hold) { const k = Math.min(1, dt*90), dx = (b.hold[0] - b.x)*30, dy = (b.hold[1] - b.y)*30, f = Math.min(1, 38/(Math.hypot(dx, dy) || 1)); b.vx += (dx*f - b.vx)*k; b.vy += (dy*f - b.vy)*k; b.spin *= 1 - dt*4; } else if (!b.free) b.vy -= G*dt;
+      if (!b.free) { b.x += b.vx*dt; b.y += b.vy*dt; } let on = null, floor = false;
+      if (b.free) { this.fly(b, dt); continue; }
+      const touch = (nx, ny, deep, o, t, px, py) => {
+        const f = this.hit(b, nx, ny, deep, o.bounce);
         if (ny > .3) on = t; if (ny > .9) floor = true; if (o.net && f > .5) { this.swing.hit.copy(this.netAt((px - t.x)*t.flip, py)); this.swing.force = Math.min(.42, f*.075)*(b.r/FOOT_R); this.swing.t = 0; }
       };
-      for (const t of this.things) {
-        if (b.x + b.r < t.x - this.L(t) - .1 || b.x - b.r > t.x + this.R(t) + .1) continue; const F = t.flip;
-        for (const s of t.segs) { const ax = t.x + s.a[0]*F, ay = s.a[1], ex = (s.b[0] - s.a[0])*F, ey = s.b[1] - s.a[1], u = clamp(((b.x - ax)*ex + (b.y - ay)*ey)/(ex*ex + ey*ey), 0, 1); near(ax + ex*u, ay + ey*u, 0, s, t); }
-        for (const c of t.dots) near(t.x + c.x*F, c.y, c.r, c, t);
-      }
+      for (const t of this.things) { if (b.x + b.r < t.x - this.L(t) - .3 || b.x - b.r > t.x + this.R(t) + .3) continue; this.meet(t, b.x, b.y, b.r, touch); }
       if (b.y < b.r) { this.hit(b, 0, 1, b.r - b.y, 1); floor = true; }
-      if (b.x < b.r - wall) this.hit(b, 1, 0, b.r - wall - b.x, .8); else if (b.x > wall - b.r) this.hit(b, -1, 0, b.x - wall + b.r, .8);
+      if (b.x < b.r - wall) this.hit(b, 1, 0, b.r - wall - b.x, .8); else if (b.x > wall - b.r) this.hit(b, -1, 0, b.x - wall + b.r, .8); const roof = this.roof(b.r); if (b.y > roof) this.hit(b, 0, -1, b.y - roof, .8);
+      if (!b.hold && this.deep(b) > b.r*.22) { b.stuck += dt; if (b.stuck > .05) this.leave(b); } else b.stuck = 0;
       b.on = on; if (floor && !b.hold) { const k = Math.exp(-dt*b.drag*2.2), v = Math.hypot(b.vx, b.vy), stop = v < .25 ? Math.exp(-dt*3) : 1; b.vx *= k*stop; b.spin *= k*stop; }
       b.mesh.quaternion.premultiply(roll.setFromAxisAngle(out, -b.spin*dt));
       if (b.hold || !(floor || on) || Math.hypot(b.x - b.sx, b.y - b.sy) > .012) { b.still = 0; b.sx = b.x; b.sy = b.y; } else b.still += dt;          // at rest: has not gone anywhere for a while
@@ -127,12 +126,41 @@ export class World {
       if (v < 0) { const j = -1.6*v/M; p.vx -= nx*j*q.m; p.vy -= ny*j*q.m; q.vx += nx*j*p.m; q.vy += ny*j*p.m; } for (const b of [p, q]) if (b.idle && Math.hypot(b.vx, b.vy) > .02) { b.idle = false; b.still = 0; b.home = false; }
     }
   }
+  /* everything solid of one thing that a ball at x, y touches: tell(nx, ny, how deep, what, thing, where) */
+  meet(t, x, y, r, tell) {
+    const F = t.flip, X = (x - t.x)*F;
+    for (const o of t.shapes) {
+      const P = o.pts; let best = 1e9, qx = 0, qy = 0, inside = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const ax = P[j][0], ay = P[j][1], bx = P[i][0], by = P[i][1]; if ((ay > y) !== (by > y) && X < (bx - ax)*(y - ay)/(by - ay) + ax) inside = !inside;
+        if (ay < .01 && by < .01) continue; const ex = bx - ax, ey = by - ay, u = clamp(((X - ax)*ex + (y - ay)*ey)/(ex*ex + ey*ey || 1), 0, 1), cx = ax + ex*u, cy = ay + ey*u, d = Math.hypot(X - cx, y - cy); if (d < best) { best = d; qx = cx; qy = cy; }          // never out through the floor
+      }
+      if (!inside && best >= r || best < 1e-6) continue; const s = inside ? -1 : 1; tell((X - qx)/best*s*F, (y - qy)/best*s, r - best*s, o, t, t.x + qx*F, qy);
+    }
+    const thin = (px, py, R, o) => { const k = o.k || 1, ux = (X - px)/k, uy = y - py, d = Math.hypot(ux, uy); if (d >= r + R || d < 1e-6) return; const nx = ux/d/k, ny = uy/d, g = Math.hypot(nx, ny); tell(nx/g*F, ny/g, (r + R - d)/g, o, t, t.x + px*F, py); };
+    for (const s of t.segs) { const k = s.k || 1, ax = s.a[0], ay = s.a[1], ex = (s.b[0] - ax)/k, ey = s.b[1] - ay, u = clamp(((X - ax)/k*ex + (y - ay)*ey)/(ex*ex + ey*ey), 0, 1); thin(ax + ex*k*u, ay + ey*u, 0, s); }
+    for (const c of t.dots) thin(c.x, c.y, c.r, c);
+  }
+  roof(r) { const { h, base, scale, top = 0 } = this.view; return Math.max(r*2, fall((h - base - top)/scale - r*1.12)); }          // the top of the screen, for a ball of this size
+  deep(b, x = b.x, y = b.y) { let most = 0; for (const t of this.things) this.meet(t, x, y, b.r, (nx, ny, d) => { most = Math.max(most, d); }); return most; }
+  /* squeezed in, because something was put where the ball lay: it hops out in front to the nearest free place */
+  leave(b) {
+    const wall = this.half() - b.r - .02, other = this.balls.find(o => o !== b); b.stuck = 0; let to = null;
+    for (let d = 0; d < wall*2 && !to; d += .08) for (const s of [1, -1]) { const x = b.x + d*s; if (Math.abs(x) <= wall && this.deep(b, x, b.r + .01) < .02 && Math.hypot(x - other.x, b.r - other.y) > b.r + other.r) { to = [x, b.r + .01]; break; } }
+    if (!to) to = [clamp(b.x, -wall, wall), this.roof(b.r)]; b.free = { from: [b.x, b.y], to, t: 0, time: .32 + Math.min(.5, Math.abs(to[0] - b.x)*.09) }; b.vx = b.vy = 0; b.on = null; b.still = 0;
+  }
+  fly(b, dt) {
+    const f = b.free; f.t = Math.min(1, f.t + dt/f.time); const k = f.t*f.t*(3 - 2*f.t), x = f.from[0] + (f.to[0] - f.from[0])*k; b.spin = -(x - b.x)/dt/b.r; b.x = x; b.y = f.from[1] + (f.to[1] - f.from[1])*k + Math.sin(f.t*Math.PI)*.45; b.out = Math.min(1, f.t*5, (1 - f.t)*5);
+    b.mesh.quaternion.premultiply(roll.setFromAxisAngle(out, -b.spin*dt)); if (f.t === 1) { b.free = null; b.out = 0; b.spin = 0; b.sx = b.x; b.sy = b.y; }
+  }
+  /* pours food into the bowl */
+  pour() { return this.food.pour(); }
   /* moves everything on by dt seconds; false once all of it has come to rest */
   tick(dt) {
     this.last = Math.min(this.last + dt, .06); while (this.last >= 1/300) { this.step(1/300); this.last -= 1/300; }
     const s = this.swing; if (s.t < 2.3) { s.t += dt; sway(this.nets, s.hit, s.force, s.t); }
-    let turning = false; for (const t of this.things) if (t.turn !== t.flip) { turning = true; t.turn += Math.sign(t.flip - t.turn)*Math.min(Math.abs(t.flip - t.turn), dt*8); if (t === this.goal) for (const b of this.balls) if (b.home) b.x = t.x + b.spot*t.turn; }
-    return turning || s.t < 2.3 || this.balls.some(b => !b.idle);
+    const pouring = this.food.tick(dt); let turning = false; for (const t of this.things) if (t.turn !== t.flip) { turning = true; t.turn += Math.sign(t.flip - t.turn)*Math.min(Math.abs(t.flip - t.turn), dt*8); if (t === this.goal) for (const b of this.balls) if (b.home) b.x = t.x + b.spot*t.turn; }
+    return pouring || turning || s.t < 2.3 || this.balls.some(b => !b.idle);
   }
 
   /* ---------------------------------------------------------------- drawing */
@@ -145,10 +173,10 @@ export class World {
     if (size !== this.size) { this.size = size; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, tall); }
     this.canvas.style.transform = whole ? 'none' : `translate3d(0, ${h - base - tall + low}px, 0)`;
     this.things.forEach(t => { const k = t === this.home ? 1 : Math.max(.001, this.pop); t.g.position.set(t.x, t.lift, 0); t.g.scale.set(k*(Math.abs(t.turn) < .06 ? .06 : t.turn), k, k); });
-    for (const b of this.balls) { const up = b.on ? b.on.lift : b.home ? this.goal.lift : 0, k = Math.max(.001, this.pop); b.mesh.position.set(b.x, b.y + up, 0); b.mesh.scale.setScalar(k); const f = clamp(1 - (b.y - b.r)/(b.r*3), 0, 1); b.shade.position.set(b.x, .002, 0); b.shade.scale.setScalar(k); b.shade.visible = f > .01; b.shade.children[0].material.opacity = .5*f; }
+    for (const b of this.balls) { const up = b.on ? b.on.lift : b.home ? this.goal.lift : 0, k = Math.max(.001, this.pop); b.mesh.position.set(b.x, b.y + up, b.out*1.5); b.mesh.scale.setScalar(k); const f = clamp(1 - (b.y - b.r)/(b.r*3), 0, 1); b.shade.position.set(b.x, .002, 0); b.shade.scale.setScalar(k); b.shade.visible = f > .01; b.shade.children[0].material.opacity = .5*f; }
     const n = 1, near = n/FAR, list = [...this.things, ...this.balls]; this.camera.cameras.forEach((c, i) => {
-      // a ball is always seen straight on, also high up, so it stays round
-      const x = list[i].x, up = i < this.things.length ? 0 : (list[i].y - EYE)*COS, to = up ? lens(list[i].y, 0)[0] : 0;
+      // a ball is always seen straight on, also high up, so it stays round; at the goal it shares the goal's view, so it sits exactly behind the posts and in the net
+      let x = list[i].x, up = 0, to = 0; if (i >= this.things.length) { const b = list[i], g = this.goal, d = (b.x - g.x)*g.flip - this.mouth, w = ease(-1.1, -.3, d)*(1 - ease(g.r + .3, g.r + 1.3, d))*(1 - ease(GOAL.h + .7, GOAL.h + 2, b.y)); x = b.x + (g.x - b.x)*w; up = (b.y - EYE)*COS*(1 - w); to = up*lens(b.y, 0)[1]; }
       c.position.set(x, EYE + SIN*FAR + COS*up, COS*FAR - SIN*up); c.projectionMatrix.makePerspective((-w/2/scale - x)*near, (w/2/scale - x)*near, (LINE - to + (tall - low)/scale)*near, (LINE - to - low/scale)*near, n, 60); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); c.updateMatrixWorld(); c.viewport.set(0, 0, Math.floor(w*dpr), Math.floor(tall*dpr));
     });
     { // each thing has its own piece of the floor, for the shadows

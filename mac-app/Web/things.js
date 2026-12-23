@@ -120,6 +120,7 @@ export function steps(to, turn) {
 
 /* ------------------------------------------------------------------ food and water */
 export const BOWL = { rim: .22, low: .065, r0: .285, r1: .352, water: .168, in: .366, out: .392, foot: .458 }, APART = .62, KR = .040;
+const START = 1.05, POUR = 1.7, END = START + POUR + .1;          // when the food starts to fall, for how long, and when the packet goes back
 export function bowls(to) {
   const foodBowl = new THREE.Group(), waterBowl = new THREE.Group(), shade = m => { m.castShadow = m.receiveShadow = true; return m; };
   foodBowl.position.x = -APART; waterBowl.position.x = APART; to.add(foodBowl, waterBowl); for (const g of [foodBowl, waterBowl]) touch(g, .92, .92, .5, true);
@@ -152,7 +153,7 @@ export function bowls(to) {
         #include <colorspace_fragment>
       }` }));
   water.rotation.x = -Math.PI/2; water.position.y = BOWL.water; water.renderOrder = 2; waterBowl.add(water);
-  const pack = new THREE.Group(), PACK = { w: .66, h: 1.06 }; pack.position.set(-.02, 0, -.66); pack.rotation.y = .16; pack.scale.setScalar(1.22); to.add(pack); touch(pack, .62, .30, .55);
+  const pack = new THREE.Group(), PACK = { w: .66, h: 1.06 }; pack.scale.setScalar(1.22); to.add(pack); const packShade = touch(to, .76, .37, .55); packShade.position.x = -.02; packShade.position.z = -.76;
   {
   // the packet: soft foil sides, a printed front, open at the top
   const W = 2048, cv = document.createElement('canvas'); cv.width = W; cv.height = W; const c = cv.getContext('2d'), ui = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
@@ -192,10 +193,26 @@ export function bowls(to) {
     const spots = [], q = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4();
     let seed = 11; const rn = () => (seed = seed*16807 % 2147483647)/2147483647;
     for (let l = 0; l < 6; l++) { const y = low + .045 + l*.036, R = Math.min(.33, lerp(r0, r1, (y - low)/(rim - low)) - .045)*(l < 4 ? 1 : l < 5 ? .80 : .46), n = Math.round(R*R*230); for (let i = 0; i < n; i++) { const r = R*Math.sqrt((i + .5)/n), a = i*2.39996 + l; spots.push(V(Math.cos(a)*r + (rn() - .5)*.02, y + (rn() - .5)*.018, Math.sin(a)*r + (rn() - .5)*.02)); } }
-    [pill, bone].forEach((g, j) => {
-      const mine = spots.filter((_, i) => i % 3 === 2 ? j : !j), m = shade(new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .82, color: '#ffffff' }), mine.length)); m.frustumCulled = false; m.userData.many = true;
-      mine.forEach((p, i) => { m.setMatrixAt(i, m4.compose(p, q.setFromEuler(e.set(rn()*1.4 - .7 + (j ? Math.PI/2 : 0), rn()*6.3, rn()*1.4 - .7)), V(1, 1, 1))); m.setColorAt(i, col.set(tones[(i*7 + j) % 5])); }); foodBowl.add(m);
+    // the lowest pieces fall first. each knows where it ends up, so the heap is always the same good heap
+    const bits = [], many = [pill, bone].map((g, j) => {
+      const mine = spots.map((p, i) => [p, i]).filter(([, i]) => i % 3 === 2 ? j : !j), m = shade(new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .82, color: '#ffffff' }), mine.length)); m.frustumCulled = false; m.userData.many = true;
+      mine.forEach(([p, i], n) => { bits.push({ m, n, p, q: q.setFromEuler(e.set(rn()*1.4 - .7 + (j ? Math.PI/2 : 0), rn()*6.3, rn()*1.4 - .7)).clone(), at: START + POUR*(i + rn()*6)/spots.length, dx: rn() - .5, dz: rn() - .5, axis: V(rn() - .5, rn() - .5, rn() - .5).normalize() }); m.setColorAt(n, col.set(tones[(n*7 + j) % 5])); }); foodBowl.add(m); return m;
     });
+    const FALL = .40, one = V(), at = V(), turn = new THREE.Quaternion(), MOUTH = V(.02, .74, 0);
+    /* t: seconds since the packet was picked up, 99 when the bowl is full. left: how much is still there of what was in it before */
+    const lay = (t, left) => { for (const b of bits) {
+      const u = (t - b.at)/FALL, k = clamp(u), hop = u > 1 && u < 1.7 ? Math.sin((u - 1)/.7*Math.PI)*.022 : 0, old = u < 0; let size = u < 0 ? left : 1; at.copy(b.p); turn.copy(b.q);
+      if (old) at.y -= (1 - left)*.10; else if (u < 1.7) { at.set(lerp(MOUTH.x + b.dx*.13, b.p.x, k), lerp(MOUTH.y + b.dz*.05, b.p.y, k*k) + hop, lerp(b.dz*.20, b.p.z, k)); turn.premultiply(q.setFromAxisAngle(b.axis, (1 - k)*7)); }
+      b.m.setMatrixAt(b.n, m4.compose(at, turn, one.setScalar(Math.max(1e-4, size))));
+    } for (const m of many) m.instanceMatrix.needsUpdate = true; };
+    const smooth = (a, b, x) => ss(a, b, x), pose = t => {           // up, over the bowl, tipped, shaken, and back to its place
+      const up = smooth(0, .75, t)*(1 - smooth(END, END + .9, t)), tip = smooth(.45, START, t)*(1 - smooth(END - .15, END + .55, t)), busy = smooth(START - .1, START + .15, t)*(1 - smooth(END - .4, END - .1, t));
+      pack.position.set(lerp(-.02, .57, up), 1.33*up + Math.sin(t*21)*.022*busy, lerp(-.76, 0, up)); pack.rotation.set(0, .16*(1 - up), 2.05*tip + Math.sin(t*17)*.05*busy); packShade.material.opacity = .55*(1 - up*.85);
+    };
+    pose(0); lay(99, 1);
+    return { t: 99, was: 1, pack, get busy() { return this.t < END + .95; }, empty() { this.t = 98; this.was = 0; for (const b of bits) b.m.setMatrixAt(b.n, m4.makeScale(1e-4, 1e-4, 1e-4)); for (const m of many) m.instanceMatrix.needsUpdate = true; this.full = false; }, full: true,
+      pour() { if (this.busy) return false; this.t = 0; this.was = this.full ? 1 : 0; this.full = true; return true; },
+      tick(dt) { if (!this.busy) return false; this.t += dt; pose(this.busy ? this.t : 0); lay(this.busy ? this.t : 99, this.was*(1 - smooth(.1, .7, this.t))); return true; } };
   }
 }
 

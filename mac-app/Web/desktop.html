@@ -25,8 +25,8 @@
   /* a frame round the thing you are pointing at or moving */
   .thing { position: fixed; left: 0; top: 0; border-radius: 14px; cursor: grab; pointer-events: none; will-change: transform; outline: none; }
   .thing::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #fff; box-shadow: 0 0 0 1px #0b162633, inset 0 0 0 1px #0b162626; opacity: 0; transition: opacity .2s; }
-  body:not(.editing) .thing, body.editing.place .thing { pointer-events: auto; } body.editing.place .thing:is(:hover, :focus-visible, .held)::before { opacity: 1; } body.dragging .thing:not(.held)::before { opacity: 0 !important; } body.dragging .thing { cursor: grabbing; }
-  .ball { border-radius: 50%; }
+  body:not(.editing) :is(.ball, .pack), body.editing.place .thing { pointer-events: auto; } body.editing.place .thing:is(:hover, :focus-visible, .held)::before { opacity: 1; } body.dragging .thing:not(.held)::before { opacity: 0 !important; } body.dragging .thing { cursor: grabbing; }
+  .ball { border-radius: 50%; z-index: 1; } .pack { cursor: pointer; } body.editing .pack::before { display: none; }          /* once it is set up, only the balls and the packet answer to the mouse */
 
   #card { position: fixed; left: 50%; top: 64px; width: 420px; margin-left: -210px; padding: 20px 22px 18px; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 50px #0b162666, 0 0 0 .5px #0b162633; transform: translateY(-14px); transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); }
   body.editing #card { transform: translateX(var(--aside, 0px)); pointer-events: auto; } body.dragging #card { pointer-events: none; }
@@ -48,6 +48,7 @@
 <div class="thing" tabindex="-1" role="button" aria-label="Steps to climb"></div>
 <div class="thing" tabindex="-1" role="button" aria-label="Goal and balls"></div>
 <div class="thing ball" aria-hidden="true"></div><div class="thing ball" aria-hidden="true"></div>
+<div class="thing pack" role="button" aria-label="Food packet: pours food into the bowl"></div>
 <div id="knob" role="slider" tabindex="0" aria-label="Height of the base" aria-orientation="vertical"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l4-4 4 4M2 12l4 4 4-4"/></svg><span id="where"></span></div>
 <div id="card" class="edit" role="dialog" aria-labelledby="title">
   <h1 id="title"></h1><p id="note"></p>
@@ -58,7 +59,7 @@
 import { World } from './world.js';
 import { Springs, clamp, calm, tell } from './motion.js';
 const $ = id => document.getElementById(id), body = document.body, world = new World($('home')), frames = [...document.querySelectorAll('.thing')], N = world.things.length;
-let now = { base: 90, size: 200, things: null }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false;
+let now = { base: 90, size: 200, things: null }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false; const doing = n => step === n || step === 'all', PACK = N + 2;          // step: 'rest', 'base' and then 'place' the first time, 'all' for the settings later on
 
 /* base: points up from the bottom edge. size: how tall the home is, in points; everything else keeps its proportion to it. things: where each one stands, in units from the middle */
 const scale = size => size/world.tall, limits = () => { const wide = innerWidth/world.wide*world.tall; return { size: [Math.min(90, wide), Math.min(wide, innerHeight*.62)], base: [0, innerHeight*.55] }; };
@@ -78,9 +79,10 @@ function frame(t) {
 }
 function paint() {
   world.render(); const { base, scale: k } = world.view, y = innerHeight - base;
-  if (step !== 'rest') { $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
-  if (step !== 'place') return; }
-  const areas = world.things.map((t, i) => { const l = t.x - (t !== world.goal ? world.L(t) : t.flip > 0 ? t.solidL : t.r), r = t.x + (t !== world.goal ? world.R(t) : t.flip > 0 ? t.r : t.solidL), [x, top] = world.spot(l, t.top + t.lift), w = (r - l)*k, tall = Math.max(44, y - top); return box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); });
+  if (step !== 'rest') { $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(step === 'all' ? y + 10 : y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
+  if (!doing('place')) return; }
+  const areas = []; world.things.forEach((t, i) => { const l = t.x - (t !== world.goal ? world.L(t) : t.flip > 0 ? t.solidL : t.r), r = t.x + (t !== world.goal ? world.R(t) : t.flip > 0 ? t.r : t.solidL), [x, top] = world.spot(l, t.top + t.lift), w = (r - l)*k, tall = Math.max(44, y - top); box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); });
+  { const [x, top] = world.spot(world.bowls.x - .02, world.bowls.top + world.bowls.lift), w = Math.max(34, .86*k); areas.push(box(frames[PACK], x - w/2, top - 2, w, Math.max(34, 1.2*k))); }
   world.balls.forEach((b, i) => { const [x, top] = world.spot(b.x, b.y), r = Math.max(18, b.r*k + 6); areas.push(box(frames[N + i], x - r, top - r, r*2, r*2)); });
   if (step === 'rest') { const s = areas.flat().map(Math.round), key = s.join(); if (key !== told) { told = key; tell('areas', { areas: s }); } }          // the app lets clicks through everywhere else
 }
@@ -101,13 +103,13 @@ function move(to, instantly, held = -1) {
   $('knob').setAttribute('aria-valuenow', Math.round(now.base)); $('knob').setAttribute('aria-valuetext', $('where').textContent);
 }
 function go(n) {
-  step = n; body.classList.toggle('editing', n !== 'rest'); frames.forEach((f, i) => { if (i < N) f.tabIndex = n === 'place' ? 0 : -1; });
+  step = n; body.classList.toggle('editing', n !== 'rest'); frames.forEach((f, i) => { if (i < N) f.tabIndex = doing('place') ? 0 : -1; });
   if (n === 'rest') { body.classList.remove('dragging'); document.activeElement?.blur(); return; }
-  body.classList.toggle('base', n === 'base'); body.classList.toggle('place', n === 'place');
-  $('title').textContent = n === 'base' ? 'Choose the base' : 'Arrange everything';
-  $('note').textContent = n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag things anywhere along the line, in any order. The slider sizes everything together. Pick up a ball and throw it!';
-  $('next').textContent = n === 'base' ? 'Next' : 'Done'; $('back').textContent = n === 'base' ? 'Cancel' : 'Back'; $('back').hidden = n === 'base' && !saved;
-  (n === 'base' ? $('knob') : $('range')).focus({ preventScroll: true }); wake();
+  body.classList.toggle('base', doing('base')); body.classList.toggle('place', doing('place')); body.classList.toggle('all', n === 'all');
+  $('title').textContent = n === 'all' ? 'Settings' : n === 'base' ? 'Choose the base' : 'Arrange everything';
+  $('note').textContent = n === 'all' ? 'Base: drag the line up or down. Position: drag things along it, in any order. Size: use the slider.' : n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag things anywhere along the line, in any order. The slider sizes everything together.';
+  $('next').textContent = n === 'base' ? 'Next' : 'Done'; $('back').textContent = n === 'all' ? 'Cancel' : 'Back'; $('back').hidden = n === 'base';
+  (doing('base') ? $('knob') : $('range')).focus({ preventScroll: true }); wake();
 }
 const cover = on => { whole = on; world.look({ whole }); wake(); };                   // the whole page while arranging, so a ball can fly; afterwards only the strip that is needed
 const settled = () => { if (step !== 'rest' || drag) return; if (running || world.balls.some(b => !b.idle)) setTimeout(settled, 250); else cover(false); };          // balls may finish their flight, and stay where they come to rest
@@ -116,31 +118,32 @@ const finish = keep => {
   go('rest'); setTimeout(() => { tell(keep ? 'save' : 'cancel', now); settled(); }, 380);
 };
 $('next').onclick = () => step === 'base' ? go('place') : finish(true);
-$('back').onclick = () => step === 'base' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
+$('back').onclick = () => step === 'all' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
 
 const magnet = b => dock > 0 && Math.abs(b - dock) < 9 ? dock : b < 9 ? 0 : b;
 function press(e, more) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { x: e.clientX, y: e.clientY, from: { ...now }, ...more }; cover(true); body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); wake(); }
-$('base').onpointerdown = e => { if (step === 'base') { press(e, { base: true }); $('knob').focus({ preventScroll: true }); } };
+$('base').onpointerdown = e => { if (doing('base')) { press(e, { base: true }); $('knob').focus({ preventScroll: true }); } };
 $('knob').onpointerdown = e => { press(e, { base: true }); $('knob').focus({ preventScroll: true }); };
 frames.forEach((f, i) => f.onpointerdown = e => {
-  if (e.button) return; f.classList.add('held');
-  if (i < N) { const x = world.things[i].x; lifted = i; now.things = world.settle(now.things); press(e, { thing: i, start: x }); s.go({ lift: calm ? 0 : .10 }); }
+  if (e.button) return; if (i === PACK && step === 'rest') { e.preventDefault(); if (world.pour()) wake(); return; }
+  const pack = i === PACK; if (pack) i = 0; frames[i].classList.add('held');          // while arranging, the packet is part of the food: a click pours, a drag moves
+  if (i < N) { const x = world.things[i].x; lifted = i; now.things = world.settle(now.things); press(e, { thing: i, start: x, pack }); s.go({ lift: calm ? 0 : .10 }); }
   else { const b = world.balls[i - N]; press(e, { ball: b }); Object.assign(b, { hold: world.at(e.clientX, e.clientY), idle: false, home: false, still: 0 }); }
 });
 addEventListener('pointermove', e => {
-  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag) return; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (drag.base) move({ base: magnet(drag.from.base - dy) });
   else if (drag.ball) drag.ball.hold = world.at(e.clientX, e.clientY);
   else { const xs = [...drag.from.things]; xs[drag.thing] = drag.start + dx/scale(now.size); move({ things: xs }, false, drag.thing); }
 });
-function drop() { if (!drag) return; if (drag.ball) { const b = drag.ball, v = Math.hypot(b.vx, b.vy), f = Math.min(1, 13/(v || 1)); b.hold = null; b.vx *= f; b.vy *= f; } const moved = drag.thing !== undefined; drag = null; body.classList.remove('dragging'); frames.forEach(f => f.classList.remove('held')); s.go({ lift: 0 }); if (step === 'rest') { if (moved) { now.things = world.settle(now.things); tell('moved', now); } settled(); } }
+function drop() { if (!drag) return; if (drag.ball) { const b = drag.ball, v = Math.hypot(b.vx, b.vy), f = Math.min(1, 13/(v || 1)); b.hold = null; b.vx *= f; b.vy *= f; } if (drag.pack && !drag.moved && world.pour()) wake(); drag = null; body.classList.remove('dragging'); frames.forEach(f => f.classList.remove('held')); s.go({ lift: 0 }); if (step === 'rest') settled(); }
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 $('range').oninput = e => { const [a, b] = limits().size; move({ size: a + (b - a)*e.target.value/1000 }); };
 addEventListener('keydown', e => {
   if (step === 'rest') return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], i = frames.indexOf(e.target);
-  if (e.key === 'Escape') { if (step === 'place') go('base'); else if (saved) finish(false); }
+  if (e.key === 'Escape') { if (step === 'place') go('base'); else if (step === 'all') finish(false); }
   else if (e.key === 'Enter') { if (e.repeat) e.preventDefault(); else if (e.target.tagName !== 'BUTTON') $('next').click(); }          // holding Enter down does not run through both steps
-  else if (arrow && step === 'base') { e.preventDefault(); move({ base: now.base + arrow[1]*k }); }
+  else if (arrow && doing('base') && i < 0 && e.target !== $('range')) { e.preventDefault(); move({ base: now.base + arrow[1]*k }); }
   else if (arrow && i >= 0) { e.preventDefault(); if (arrow[0]) { const xs = world.settle(now.things); xs[i] += arrow[0]*k/scale(now.size); move({ things: xs }, false, i); } else move({ size: now.size + arrow[1]*k }); }
 });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -148,11 +151,11 @@ addEventListener('resize', () => { move({}, true); world.render(); });
 
 /* called by the app */
 window.petStore = {
-  show(state) { dock = state.dock || 0; saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null }, true); if (!served) { served = true; world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
-  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', false); cover(true); go('base'); },
+  show(state) { dock = state.dock || 0; world.look({ top: state.top || 0 }); saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null }, true); if (!served) { served = true; world.food.empty(); world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
+  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', false); cover(true); go(saved ? 'all' : 'base'); },
 };
 tell('ready');
-if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: 200, dock: 78, saved: false, edit: true }); }          // opened in a browser, to work on it
+if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: 200, dock: 78, top: 24, saved: location.search.includes('saved'), edit: !location.search.includes('rest') }); }          // opened in a browser, to work on it
 </script>
 </body>
 </html>
