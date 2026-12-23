@@ -14,6 +14,9 @@ enum Memory {
         get { store.data(forKey: "spot").flatMap { try? JSONDecoder().decode(Spot.self, from: $0) } }
         set { store.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "spot") }
     }
+    /// Which pet lives here, and what it is called.
+    static var pet: String? { get { store.string(forKey: "pet") } set { store.set(newValue, forKey: "pet") } }
+    static var name: String? { get { store.string(forKey: "name") } set { store.set(newValue.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(12)) }, forKey: "name") } }
     static var startsFrom: String? { get { store.string(forKey: "startsFrom") } set { store.set(newValue, forKey: "startsFrom") } }
     static var screen: String? { get { store.string(forKey: "screen") } set { store.set(newValue, forKey: "screen") } }
 }
@@ -33,13 +36,13 @@ extension NSScreen {
 
 /// Serves the pages inside the app bundle, so nothing is ever loaded from the internet.
 final class Pages: NSObject, WKURLSchemeHandler {
-    static let types = ["html": "text/html", "js": "text/javascript", "css": "text/css"]
+    static let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png"]
     let root = Bundle.main.resourceURL!.appendingPathComponent("Web").standardizedFileURL
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
         let file = root.appendingPathComponent(url.path).standardizedFileURL
         guard file.path.hasPrefix(root.path + "/"), let type = Self.types[file.pathExtension], let data = try? Data(contentsOf: file) else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
-        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type + "; charset=utf-8", "Content-Length": "\(data.count)"])!)
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type.hasPrefix("text") ? type + "; charset=utf-8" : type, "Content-Length": "\(data.count)"])!)
         task.didReceive(data); task.didFinish()
     }
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
@@ -82,7 +85,7 @@ final class PageView: WKWebView, WKScriptMessageHandler, WKNavigationDelegate {
 // MARK: - The desktop
 
 /// One see-through window over the whole screen. It lies on the desktop, behind every other window, and lets all clicks through;
-/// while the home is being placed it comes to the front. Only the balls and the food packet on it answer to the mouse, and that never takes you out of the app you are in.
+/// while the home is being placed it comes to the front. Only the pet, its home, the balls and the food packet on it answer to the mouse, and that never takes you out of the app you are in.
 final class Desktop: NSPanel {
     private var view: PageView!
     private(set) var placing = false
@@ -100,7 +103,10 @@ final class Desktop: NSPanel {
         lie(); setFrame(screen.frame, display: false); orderFrontRegardless()
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseUp]
         watch = [NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in self?.feel() }, NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] e in DispatchQueue.main.async { self?.feel() }; return e }].compactMap { $0 }
+        NotificationCenter.default.addObserver(self, selector: #selector(looked), name: NSWindow.didChangeOcclusionStateNotification, object: self)
     }
+    /// Behind a fullscreen window nothing has to be drawn, which saves the battery.
+    @objc private func looked() { if ready { view.call("seen", ["on": placing || occlusionState.contains(.visible)]) } }
     override var canBecomeKey: Bool { placing }
     override var canBecomeMain: Bool { placing }
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }           // right up to the edges, menu bar and Dock included
@@ -108,7 +114,7 @@ final class Desktop: NSPanel {
     private func lie() {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1); ignoresMouseEvents = true
     }
-    /// Takes the mouse only while it is over a ball or the packet; everywhere else the desktop below is as usual.
+    /// Takes the mouse only while it is over the pet, its home, a ball or the packet; everywhere else the desktop below is as usual.
     func feel(at p: NSPoint = NSEvent.mouseLocation) {
         guard !placing, NSEvent.pressedMouseButtons == 0 else { return }
         let here = NSPoint(x: p.x - frame.minX, y: frame.maxY - p.y), over = areas.contains { $0.contains(here) }
@@ -116,14 +122,14 @@ final class Desktop: NSPanel {
     }
     private var state: [String: Any] {
         let dock = (screen ?? .main)?.dock ?? 0, s = Memory.spot ?? Spot(base: dock, size: frame.height*0.1724)
-        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "climb": s.climb ?? false, "dock": dock, "top": screen.map { max(0, $0.frame.maxY - $0.visibleFrame.maxY) } ?? 0, "saved": Memory.spot != nil, "edit": placing]
+        return ["base": s.base, "size": s.size, "things": s.things as Any? ?? NSNull(), "climb": s.climb ?? false, "name": Memory.name ?? "", "dock": dock, "top": screen.map { max(0, $0.frame.maxY - $0.visibleFrame.maxY) } ?? 0, "saved": Memory.spot != nil, "edit": placing]
     }
     private func heard(_ name: String, _ body: [String: Any]) {
         switch name {
-        case "ready": ready = true; if Memory.spot != nil || placing { view.call("show", state) }
+        case "ready": ready = true; if Memory.spot != nil || placing { view.call("show", state) }; looked()
         case "save":
             guard let b = body["base"] as? Double, let s = body["size"] as? Double else { return }
-            Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double], climb: body["climb"] as? Bool); Memory.screen = screen?.id; rest(); saved()
+            Memory.spot = Spot(base: b, size: s, things: body["things"] as? [Double], climb: body["climb"] as? Bool); Memory.screen = screen?.id; if let n = body["called"] as? String, !n.isEmpty { Memory.name = n }; rest(); saved(); looked()
         case "areas": let a = body["areas"] as? [Double] ?? []; areas = stride(from: 0, to: a.count - 3, by: 4).map { NSRect(x: a[$0], y: a[$0 + 1], width: a[$0 + 2], height: a[$0 + 3]) }; feel()
         case "cancel": rest(); cancelled()
         case "quit": NSApp.terminate(nil)
@@ -133,7 +139,7 @@ final class Desktop: NSPanel {
 
     func place() {
         guard !placing else { return takeKeys() }
-        placing = true; level = .popUpMenu; ignoresMouseEvents = false
+        placing = true; looked(); level = .popUpMenu; ignoresMouseEvents = false
         NSApp.setActivationPolicy(.regular)                  // as an ordinary app it makes the system leave a fullscreen app and slide over to the desktop
         takeKeys(); arrive(tries: 40)
     }
@@ -167,7 +173,7 @@ final class Desktop: NSPanel {
     func fit(_ screen: NSScreen) { guard frame != screen.frame || !placing else { return }; setFrame(screen.frame, display: true); if ready, Memory.spot != nil, !placing { view.call("show", state) } }
 }
 
-// MARK: - The first three slides
+// MARK: - Choosing a pet, naming it, and how to set up the desktop
 
 final class Welcome: NSWindow, NSWindowDelegate {
     private var view: PageView!
@@ -177,11 +183,13 @@ final class Welcome: NSWindow, NSWindowDelegate {
         title = "petStore"; titleVisibility = .hidden; titlebarAppearsTransparent = true; isMovableByWindowBackground = true; isReleasedWhenClosed = false
         backgroundColor = NSColor(red: 0.992, green: 0.976, blue: 0.945, alpha: 1); appearance = NSAppearance(named: .aqua); collectionBehavior = [.managed, .fullScreenNone]
         standardWindowButton(.miniaturizeButton)?.isHidden = true; standardWindowButton(.zoomButton)?.isHidden = true
-        view = PageView("welcome.html", frame: NSRect(origin: .zero, size: size)); contentView = view; delegate = self; alphaValue = 0; center()
-        view.heard = { [weak self] name, _ in
+        view = PageView(Memory.spot == nil ? "welcome.html" : "welcome.html?known", frame: NSRect(origin: .zero, size: size)); contentView = view; delegate = self; alphaValue = 0; center()
+        view.heard = { [weak self] name, body in
             guard let self else { return }
             if name == "ready" { self.fade(to: 1) {} }
-            if name == "welcomed" { self.fade(to: 0) { self.delegate = nil; self.view.close(); self.close(); done() } }
+            if name == "welcomed" {
+                Memory.pet = body["pet"] as? String ?? "shihtzu"; Memory.name = body["called"] as? String
+                self.fade(to: 0) { self.delegate = nil; self.view.close(); self.close(); done() } }
         }
     }
     private func fade(to a: CGFloat, then: @escaping () -> Void) { NSAnimationContext.runAnimationGroup({ $0.duration = 0.28; animator().alphaValue = a }, completionHandler: then) }
@@ -199,7 +207,7 @@ final class App: NSObject, NSApplicationDelegate {
         let atLogin = openedAtLogin
         if !atLogin, Bundle.main.bundlePath.hasPrefix("/Volumes/") || Bundle.main.bundlePath.contains("/AppTranslocation/") { return askToInstall() }
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        if Memory.spot == nil { greet() } else { showDesktop(); if !atLogin { desktop?.place() } }
+        if Memory.spot == nil || Memory.name == nil { greet() } else { showDesktop(); if !atLogin { desktop?.place() } }
     }
     /// Opening petStore again while it is running brings the settings back: base, size and positions.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -211,7 +219,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func greet() {
         NSApp.setActivationPolicy(.regular)
-        let w = Welcome { [weak self] in self?.welcome = nil; self?.showDesktop(underPointer: true); self?.desktop?.place() }
+        let w = Welcome { [weak self] in self?.welcome = nil; let known = Memory.spot != nil; self?.showDesktop(underPointer: !known); if known { NSApp.setActivationPolicy(.accessory) } else { self?.desktop?.place() } }
         welcome = w; w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     private var homeScreen: NSScreen? { NSScreen.screens.first { $0.id == Memory.screen } ?? NSScreen.screens.first }

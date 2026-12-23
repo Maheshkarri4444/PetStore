@@ -1,6 +1,6 @@
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const tell = (name, data = {}) => window.webkit?.messageHandlers?.petStore?.postMessage({ name, ...data });
+export const tell = (name, data = {}) => window.webkit?.messageHandlers?.petStore?.postMessage({ ...data, name });
 
 /* values that glide to where they are told to go; nothing runs once they have all arrived */
 export class Springs {

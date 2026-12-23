@@ -26,7 +26,13 @@
   .thing { position: fixed; left: 0; top: 0; border-radius: 14px; cursor: grab; pointer-events: none; will-change: transform; outline: none; }
   .thing::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #fff; box-shadow: 0 0 0 1px #0b162633, inset 0 0 0 1px #0b162626; opacity: 0; transition: opacity .2s; }
   body:not(.editing) :is(.ball, .pack), body.editing.place .thing { pointer-events: auto; } body.editing.place .thing:is(:hover, :focus-visible, .held)::before { opacity: 1; } body.dragging .thing:not(.held)::before { opacity: 0 !important; } body.dragging .thing { cursor: grabbing; }
-  .ball { border-radius: 50%; z-index: 1; } .pack { cursor: pointer; } body.editing .pack::before { display: none; }          /* once it is set up, only the balls and the packet answer to the mouse */
+  .ball { border-radius: 50%; z-index: 1; } .pack { cursor: pointer; } .pack::before, .pup::before { display: none; } .pup { cursor: pointer; border-radius: 40%; }
+  body:not(.editing) :is(.house, .pup) { pointer-events: auto; cursor: pointer; }          /* once it is set up, the pet, its home, the balls and the packet answer to the mouse */
+
+  /* what it has to say */
+  #say { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; will-change: transform; } #say > div { position: absolute; left: 0; bottom: 0; padding: 7px 13px 8px; border-radius: 16px; background: var(--paper); font-size: 15px; font-weight: 700; line-height: 1.2; white-space: nowrap; box-shadow: 0 3px 12px #0b162652; transform: translateX(calc(-50% + var(--in, 0px))) scale(0); transform-origin: calc(50% - var(--in, 0px)) calc(100% + 8px); transition: transform .18s ease-in; }
+  #say.on > div { transform: translateX(calc(-50% + var(--in, 0px))) scale(1); transition: transform .42s cubic-bezier(.3, 1.7, .5, 1); }
+  #say > div::after { content: ""; position: absolute; left: calc(50% - var(--in, 0px)); bottom: -6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 0 0 4px 0; background: inherit; transform: rotate(45deg); }
 
   #card { position: fixed; left: 50%; top: 64px; width: 420px; margin-left: -210px; padding: 20px 22px 18px; border-radius: 22px; background: var(--paper); box-shadow: 0 18px 50px #0b162666, 0 0 0 .5px #0b162633; transform: translateY(-14px); transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); }
   body.editing #card { transform: translateX(var(--aside, 0px)); pointer-events: auto; } body.dragging #card { pointer-events: none; }
@@ -35,6 +41,12 @@
   body.place #size { grid-template-rows: 1fr; opacity: 1; } body:not(.place) #size { visibility: hidden; }
   #climb { -webkit-appearance: none; appearance: none; position: relative; margin-left: auto; width: 42px; height: 26px; border-radius: 13px; background: #17364d33; transition: background .2s; } #climb:checked { background: var(--roof); }
   #climb::after { content: ""; position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0b162659; transition: transform .25s cubic-bezier(.2, .9, .25, 1); } #climb:checked::after { transform: translateX(16px); }
+  /* the settings have a page for the pet and one for its home; a new page is one more tab */
+  #tabs { display: none; margin-top: 14px; padding: 3px; border-radius: 12px; background: #17364d14; } body.all #tabs { display: flex; } #tabs button { flex: 1; height: 32px; border-radius: 9px; color: var(--soft); } #tabs button[aria-selected=true] { color: var(--ink); background: #fff; box-shadow: 0 1px 4px #0b162633; }
+  body.all #note { margin-top: 13px; } body.pet #note { display: none; }
+  #pet { display: none; align-items: center; gap: 18px; margin-top: 14px; } body.pet #pet { display: flex; } #pet img { width: 104px; height: 116px; object-fit: contain; } #pet > div { flex: 1; } #pet label { font-weight: 600; } #pet p { font-size: 13px; }
+  body.pet #base { opacity: 0; }
+  #name { display: block; width: 100%; height: 38px; margin-top: 5px; padding: 0 12px; font: 600 16px/1 var(--font); color: var(--ink); background: #fff; border: 1px solid #17364d33; border-radius: 9px; -webkit-user-select: text; user-select: text; cursor: text; }
   input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--roof) var(--at, 50%), #17364d26 var(--at, 50%)); }
   input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px #0b162666, 0 0 0 .5px #0b162633; }
   #card nav { display: flex; align-items: center; gap: 6px; margin-top: 16px; } #card nav span { flex: 1; }
@@ -46,14 +58,19 @@
 <div id="base" class="edit"><div id="grab"></div></div>
 <canvas id="home" role="img" aria-label="Your pet's home with food and water, two balls and a goal"></canvas>
 <div class="thing" tabindex="-1" role="button" aria-label="Food and water"></div>
-<div class="thing" tabindex="-1" role="button" aria-label="Home"></div>
+<div class="thing house" tabindex="-1" role="button" aria-label="Home"></div>
 <div class="thing" tabindex="-1" role="button" aria-label="Steps to climb"></div>
 <div class="thing" tabindex="-1" role="button" aria-label="Goal and balls"></div>
 <div class="thing ball" aria-hidden="true"></div><div class="thing ball" aria-hidden="true"></div>
 <div class="thing pack" role="button" aria-label="Food packet: pours food into the bowl"></div>
+<div class="thing pup" role="button" aria-label="Your pet" hidden></div>
+<div id="say" role="status"><div></div></div>
 <div id="knob" role="slider" tabindex="0" aria-label="Height of the base" aria-orientation="vertical"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l4-4 4 4M2 12l4 4 4-4"/></svg><span id="where"></span></div>
 <div id="card" class="edit" role="dialog" aria-labelledby="title">
-  <h1 id="title"></h1><p id="note"></p>
+  <h1 id="title"></h1>
+  <div id="tabs" role="tablist" aria-label="Settings"><button role="tab" id="tab-pet" aria-controls="pet">Pet</button><button role="tab" id="tab-home" aria-controls="size">Home</button></div>
+  <p id="note"></p>
+  <div id="pet" role="tabpanel" aria-labelledby="tab-pet"><img src="pets/shihtzu.png" alt="" draggable="false"><div><label for="name">Name</label><input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false"><p>Shown on the board above the door.</p></div></div>
   <div id="size"><div><label><span>Size</span> <input id="range" type="range" min="0" max="1000" aria-label="Size of everything"></label><label><span>Show climbers</span> <input id="climb" type="checkbox" role="switch"></label></div></div>
   <nav><button id="quit">Quit petStore</button><span></span><button id="back"></button><button id="next" class="main"></button></nav>
 </div>
@@ -61,7 +78,7 @@
 import { World } from './world.js';
 import { Springs, clamp, calm, tell } from './motion.js';
 const $ = id => document.getElementById(id), body = document.body, world = new World($('home')), frames = [...document.querySelectorAll('.thing')], N = world.things.length;
-let now = { base: 90, size: 200, things: null, climb: false }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false; const doing = n => step === n || step === 'all', PACK = N + 2;          // step: 'rest', 'base' and then 'place' the first time, 'all' for the settings later on
+let now = { base: 90, size: 200, things: null, climb: false, name: '' }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false; let tab = 'home'; const doing = n => step === n || step === 'all' && tab === 'home', PACK = N + 2, PUP = N + 3;          // step: 'rest', 'base' and then 'place' the first time, 'all' for the settings later on
 
 /* base: points up from the bottom edge. size: how tall the home is, in points; everything else keeps its proportion to it. things: where each one stands, in units from the middle. climb: whether the steps are there */
 const scale = size => size/world.tall, limits = () => { const wide = innerWidth/world.wide*world.tall; return { size: [Math.min(90, wide), Math.min(wide, innerHeight*.62)], base: [0, innerHeight*.55] }; };
@@ -76,24 +93,43 @@ function arrange(a) {
 let running = false, dirty = false, last = 0;
 function wake() { dirty = true; if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
 function frame(t) {
-  const was = dirty; dirty = false; const alive = world.tick(clamp((t - last)/1000, 0, .05)); last = t; paint();
-  if (alive || was || drag) requestAnimationFrame(frame); else running = false;
+  const was = dirty, pet = world.pet; dirty = false; const alive = world.tick(clamp((t - last)/1000, 0, .09)); last = t; paint(); speak();
+  if (hidden || !(alive || was || drag)) { running = false; return; }
+  // while it sleeps or sits still, a few pictures a second are plenty: easy on the battery
+  const idle = pet && step === 'rest' && !drag && !was && !world.moving && !pet.lively; if (idle) setTimeout(() => requestAnimationFrame(frame), pet.asleep ? 100 : 45); else requestAnimationFrame(frame);
 }
 function paint() {
   world.render(); const { base, scale: k } = world.view, y = innerHeight - base;
-  if (step !== 'rest') { $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(step === 'all' ? y + 10 : y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
-  if (!doing('place')) return; }
-  const areas = []; world.things.forEach((t, i) => { const l = t.x - (t !== world.goal ? world.L(t) : t.flip > 0 ? t.solidL : t.r), r = t.x + (t !== world.goal ? world.R(t) : t.flip > 0 ? t.r : t.solidL), [x, top] = world.spot(l, t.top + t.lift), w = (r - l)*k, tall = Math.max(44, y - top); box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); });
+  if (step !== 'rest' && tab === 'home') { $('base').style.transform = `translate3d(0, ${y}px, 0)`; $('knob').style.transform = `translate3d(0, ${clamp(step === 'all' ? y + 10 : y - 20, 8, innerHeight - 48)}px, 0)`;          // the knob stays whole and in reach at the very bottom
+  if (!doing('place')) return; } else if (step !== 'rest') return;
+  const pet = world.pet, out = pet && !pet.asleep;
+  const areas = []; world.things.forEach((t, i) => { const l = t.x - (t !== world.goal ? world.L(t) : t.flip > 0 ? t.solidL : t.r), r = t.x + (t !== world.goal ? world.R(t) : t.flip > 0 ? t.r : t.solidL), [x, top] = world.spot(l, t.top + t.lift), w = (r - l)*k, tall = Math.max(44, y - top); const b = box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); if (t === world.home && pet) areas.push(b); });
   { const [x, top] = world.spot(world.bowls.x - .02, world.bowls.top + world.bowls.lift), w = Math.max(34, .86*k); areas.push(box(frames[PACK], x - w/2, top - 2, w, Math.max(34, 1.2*k))); }
   world.balls.forEach((b, i) => { const [x, top] = world.spot(b.x, b.y), r = Math.max(18, b.r*k + 6); areas.push(box(frames[N + i], x - r, top - r, r*2, r*2)); });
-  if (step === 'rest') { const s = areas.flat().map(Math.round), key = s.join(); if (key !== told) { told = key; tell('areas', { areas: s }); } }          // the app lets clicks through everywhere else
+  frames[PUP].hidden = !out || step !== 'rest'; if (out && step === 'rest') { const m = pet.me, [cx, top] = world.over(...pet.crown), [fx, fy] = world.over(m.x, m.y, m.z), side = Math.abs(Math.sin(m.h))*m.up*.55*k, l = Math.min(cx, fx) - .55*k - side*.4, r = Math.max(cx, fx) + .55*k + side*.4; areas.push(box(frames[PUP], l, top, r - l, Math.max(30, fy - top + 4))); }
+  if (step === 'rest') { const s = areas.flat().map(v => Math.round(v/3)*3), key = s.join(), t = performance.now(); if (key !== told && (t - toldAt > 90 || !pet?.lively)) { told = key; toldAt = t; tell('areas', { areas: s }); } }          // the app lets clicks through everywhere else
 }
 const box = (el, x, y, w, h) => { el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate3d(${x}px, ${y}px, 0)`; return [x, y, w, h]; };
-let told = '';
+let told = '', toldAt = 0, saying = '';
+/* the bubble over its head, always whole on the screen */
+function speak() {
+  const pet = world.pet, text = pet && step === 'rest' ? pet.says : '', el = $('say'), b = el.firstElementChild; if (text && text !== saying) b.textContent = text; if (text !== saying) { saying = text; el.classList.toggle('on', !!text); }
+  if (!text) return; const [x, y] = world.over(...pet.crown), half = b.offsetWidth/2 + 8; b.style.setProperty('--in', clamp(0, half - x, innerWidth - half - x) + 'px'); el.style.transform = `translate3d(${x}px, ${Math.max(44, y - 14)}px, 0)`;
+}
+
+/* ---------------------------------------------------------------- the pet's day */
+let hidden = false, hungry = 0, due = 0; const hour = () => 3000 + Math.random()*1200;          // about once an hour of the Mac being awake: 50 to 70 minutes
+function born() { if (!now.name) return; if (world.pet) { if (world.name !== now.name) world.call(now.name); } else { world.adopt(now.name); world.look({}); due = hour(); clock = performance.now(); } }
+function morning(wait) { setTimeout(() => { if (step === 'rest' && world.pet?.act.name === 'nap' && world.pet.C.stage === 'sleep' && !greeted) { if (hidden) return morning(1500); greeted = true; world.pet.home(); wake(); } }, wait); }          // it starts the day asleep in its home, comes out, stretches and says hi
+let greeted = false, clock = performance.now();
+setInterval(() => {
+  const t = performance.now(), gone = Math.min(20, (t - clock)/1000); clock = t; if (!world.pet || step !== 'rest' || world.pet.asleep) return;          // time while the Mac sleeps, or while it sleeps itself, does not count
+  hungry += gone; if (hungry > due && !hidden && !drag && world.pet.hungry()) { hungry = 0; due = hour(); wake(); }
+}, 10000);
 
 function move(to, instantly, held = -1) {
   if ('base' in to && !('size' in to)) to.base = Math.min(to.base, innerHeight - 40 - now.size);          // the roof stays on the screen
-  now = { ...now, ...to }; world.climbers(now.climb, instantly); $('climb').checked = now.climb; frames[2].hidden = !now.climb; now = tidy(now); world.look({ w: innerWidth, h: innerHeight, scale: scale(now.size) });
+  now = { ...now, ...to }; world.climbers(now.climb, instantly); $('climb').checked = now.climb; if (document.activeElement !== $('name')) $('name').value = now.name || ''; frames[2].hidden = !now.climb; now = tidy(now); world.look({ w: innerWidth, h: innerHeight, scale: scale(now.size) });
   if (now.things?.length !== N) now.things = world.usual();
   const xs = world.settle(now.things, held); if (held >= 0) now.things = xs;
   const v = { base: now.base, size: now.size }; xs.forEach((x, i) => v['x' + i] = x); instantly ? s.set(v) : s.go(v);
@@ -105,19 +141,29 @@ function move(to, instantly, held = -1) {
   $('knob').setAttribute('aria-valuenow', Math.round(now.base)); $('knob').setAttribute('aria-valuetext', $('where').textContent);
 }
 function go(n) {
-  step = n; body.classList.toggle('editing', n !== 'rest'); frames.forEach((f, i) => { if (i < N) f.tabIndex = doing('place') ? 0 : -1; });
+  step = n; body.classList.toggle('editing', n !== 'rest'); $('home').ariaLabel = now.name ? `${now.name} the Shih Tzu, with a home, food and water, two balls and a goal` : $('home').ariaLabel; frames.forEach((f, i) => { if (i < N) f.tabIndex = doing('place') ? 0 : -1; });
   if (n === 'rest') { body.classList.remove('dragging'); document.activeElement?.blur(); return; }
-  body.classList.toggle('base', doing('base')); body.classList.toggle('place', doing('place')); body.classList.toggle('all', n === 'all');
+  if (world.pet) { world.lay(); world.pet.rest(); }          // it has a nap while its things are moved about
+  dress(); (doing('base') ? $('knob') : $('range')).focus({ preventScroll: true }); wake();
+}
+/* the card, for the step or the page it is on */
+function dress() {
+  const n = step, pet = n === 'all' && tab === 'pet'; frames.forEach((f, i) => { if (i < N) f.tabIndex = doing('place') ? 0 : -1; });
+  body.classList.toggle('base', doing('base')); body.classList.toggle('place', doing('place')); body.classList.toggle('all', n === 'all'); body.classList.toggle('pet', pet);
+  for (const t of ['pet', 'home']) { $('tab-' + t).setAttribute('aria-selected', tab === t); $('tab-' + t).tabIndex = tab === t ? 0 : -1; }
   $('title').textContent = n === 'all' ? 'Settings' : n === 'base' ? 'Choose the base' : 'Arrange everything';
   $('note').textContent = n === 'all' ? 'Base: drag the line up or down. Position: drag things along it, in any order. Size: use the slider.' : n === 'base' ? 'Drag the line to the height where the floor should be. The line will not show afterwards.' : 'Drag things anywhere along the line, in any order. The slider sizes everything together.';
   $('next').textContent = n === 'base' ? 'Next' : 'Done'; $('back').textContent = n === 'all' ? 'Cancel' : 'Back'; $('back').hidden = n === 'base';
-  (doing('base') ? $('knob') : $('range')).focus({ preventScroll: true }); wake();
 }
+const turnTo = t => { if (step !== 'all' || tab === t) return; if (drag) drop(); tab = t; dress(); if (t === 'pet') { $('name').focus({ preventScroll: true }); $('name').select(); } move({}, true); wake(); };
+for (const t of ['pet', 'home']) $('tab-' + t).onclick = () => turnTo(t);
+$('tabs').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); const t = tab === 'pet' ? 'home' : 'pet'; turnTo(t); $('tab-' + t).focus(); } };
+$('name').oninput = e => world.call(e.target.value.trim() || now.name);          // the board shows it while you type
 const cover = on => { whole = on; world.look({ whole }); wake(); };                   // the whole page while arranging, so a ball can fly; afterwards only the strip that is needed
-const settled = () => { if (step !== 'rest' || drag) return; if (running || world.balls.some(b => !b.idle)) setTimeout(settled, 250); else cover(false); };          // balls may finish their flight, and stay where they come to rest
+const settled = () => { if (step !== 'rest' || drag || !whole) return; if (world.balls.some(b => !b.idle) || ['ball', 'foot'].includes(world.pet?.act.name)) setTimeout(settled, 250); else cover(false); };          // balls may finish their flight, and stay where they come to rest
 const finish = keep => {
-  if (step === 'rest') return; if (drag) drop(); if (keep) { saved = true; now.things = world.settle(now.things); } else { move(before); }
-  go('rest'); setTimeout(() => { tell(keep ? 'save' : 'cancel', now); settled(); }, 380);
+  if (step === 'rest') return; if (drag) drop(); if (keep) { saved = true; now.things = world.settle(now.things); now.name = $('name').value.trim() || now.name; } else { document.activeElement?.blur(); move(before); if (world.pet) world.call(now.name); }
+  go('rest'); setTimeout(() => { born(); tell(keep ? 'save' : 'cancel', { ...now, called: now.name }); settled(); wake(); greeted = false; morning(1100); }, 380);
 };
 $('next').onclick = () => step === 'base' ? go('place') : finish(true);
 $('back').onclick = () => step === 'all' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
@@ -127,10 +173,11 @@ function press(e, more) { if (e.button) return; e.preventDefault(); e.stopPropag
 $('base').onpointerdown = e => { if (doing('base')) { press(e, { base: true }); $('knob').focus({ preventScroll: true }); } };
 $('knob').onpointerdown = e => { press(e, { base: true }); $('knob').focus({ preventScroll: true }); };
 frames.forEach((f, i) => f.onpointerdown = e => {
-  if (e.button) return; if (i === PACK && step === 'rest') { e.preventDefault(); if (world.pour()) wake(); return; }
+  if (e.button) return; if (i === PACK && step === 'rest') { e.preventDefault(); if (world.pour()) { hungry = 0; wake(); } return; }
+  if (step === 'rest' && (i === 1 || i === PUP)) { e.preventDefault(); greeted = true; i === 1 ? world.pet?.home() : world.pet?.tap(); wake(); return; }
   const pack = i === PACK; if (pack) i = 0; frames[i].classList.add('held');          // while arranging, the packet is part of the food: a click pours, a drag moves
   if (i < N) { const x = world.things[i].x; lifted = i; now.things = world.settle(now.things); press(e, { thing: i, start: x, pack }); s.go({ lift: calm ? 0 : .10 }); }
-  else { const b = world.balls[i - N]; press(e, { ball: b }); Object.assign(b, { hold: world.at(e.clientX, e.clientY), idle: false, home: false, still: 0 }); }
+  else { const b = world.balls[i - N]; press(e, { ball: b }); Object.assign(b, { hold: world.at(e.clientX, e.clientY), idle: false, home: false, still: 0 }); if (step === 'rest') world.pet?.toy(b, i - N); }
 });
 addEventListener('pointermove', e => {
   if (!drag) return; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -143,7 +190,7 @@ addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 $('climb').onchange = e => { move({ climb: e.target.checked }); wake(); };
 $('range').oninput = e => { const [a, b] = limits().size; move({ size: a + (b - a)*e.target.value/1000 }); };
 addEventListener('keydown', e => {
-  if (step === 'rest') return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], i = frames.indexOf(e.target);
+  if (step === 'rest' || e.target === $('name') && !['Escape', 'Enter'].includes(e.key)) return; const k = e.shiftKey ? 20 : 4, arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], i = frames.indexOf(e.target);
   if (e.key === 'Escape') { if (step === 'place') go('base'); else if (step === 'all') finish(false); }
   else if (e.key === 'Enter') { if (e.repeat) e.preventDefault(); else if (e.target.tagName !== 'BUTTON') $('next').click(); }          // holding Enter down does not run through both steps
   else if (arrow && doing('base') && i < 0 && e.target.tagName !== 'INPUT') { e.preventDefault(); move({ base: now.base + arrow[1]*k }); }
@@ -154,11 +201,13 @@ addEventListener('resize', () => { move({}, true); world.render(); });
 
 /* called by the app */
 window.petStore = {
-  show(state) { dock = state.dock || 0; world.look({ top: state.top || 0 }); saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null, climb: !!state.climb }, true); if (!served) { served = true; world.food.empty(); world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); },
-  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; before = { ...now }; $('knob').classList.toggle('left', false); cover(true); go(saved ? 'all' : 'base'); },
+  show(state) { dock = state.dock || 0; world.look({ top: state.top || 0 }); saved = !!state.saved; move({ base: state.base, size: state.size, things: state.things || null, climb: !!state.climb, name: state.name || '' }, true); if (!served) { served = true; world.food.empty(); world.serve(); } world.render(); requestAnimationFrame(() => body.classList.add('up')); setTimeout(() => body.classList.add('up'), 60); if (state.edit) this.edit(state); else if (saved) setTimeout(() => { if (step === 'rest' && !world.pet) { born(); wake(); morning(3500); } }, 80); else wake(); },
+  /* whether any of the desktop can be seen: nothing is drawn behind a fullscreen window */
+  seen(on) { hidden = !on.on; if (!hidden) { clock = performance.now(); wake(); } },
+  edit(state = {}) { dock = state.dock ?? dock; if (step !== 'rest') return; tab = 'home'; before = { ...now }; $('knob').classList.toggle('left', false); cover(true); born(); go(saved ? 'all' : 'base'); },
 };
 tell('ready');
-if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: innerHeight*.1724, dock: 78, climb: location.search.includes('climb'), top: 24, saved: location.search.includes('saved'), edit: !location.search.includes('rest') }); }          // opened in a browser, to work on it
+if (!window.webkit?.messageHandlers?.petStore) { window.world = world; petStore.show({ base: 90, size: innerHeight*.1724, dock: 78, climb: location.search.includes('climb'), top: 24, name: 'Coco', saved: /saved|rest/.test(location.search), edit: !location.search.includes('rest') }); }          // opened in a browser, to work on it
 </script>
 </body>
 </html>

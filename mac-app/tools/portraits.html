@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<!-- Draws the three pictures of the pet chooser (Web/pets/*.png) with the puppy's own fur. Open it through a local server; ?save sends them to a small local saver on port 4199. -->
+<html lang="en"><head><meta charset="utf-8"><title>petStore portraits</title>
+<script type="importmap">{ "imports": { "three": "../Web/lib/three.module.min.js" } }</script>
+<style>body { margin: 0; background: linear-gradient(#a9cbe2, #dfeaee); display: flex; height: 100vh; align-items: center; justify-content: center; gap: 16px; } canvas { width: 31vw; }</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { World } from '../Web/world.js';
+import { makePuppy } from '../Web/puppy.js';
+const W = 480, H = 560, V = (x, y, z) => new THREE.Vector3(x, y, z), col = c => ({ value: new THREE.Color(c) }), world = new World(document.createElement('canvas')), env = world.scene.environment;
+const yard = { food: { level: 0 }, half: 9, open: 1, blocks: [], goal: {}, spot: { x: 0, z: 0, face: 0 }, tight: () => false };
+const r = world.renderer; r.setPixelRatio(1); r.setSize(W*2, H*2); r.shadowMap.enabled = false;
+const only = new URLSearchParams(location.search).get('only');
+
+/* one pet on a clear background, seen from a little above */
+function photo(name, root, { high = 1.95, at = .92, turn = 0 }) {
+  const scene = new THREE.Scene(); scene.environment = env; for (const l of world.scene.children) if (l.isLight) scene.add(l.clone()); scene.add(root); root.rotation.y = turn; root.traverse(o => { o.layers.set(0); o.frustumCulled = false; });
+  const cam = new THREE.PerspectiveCamera(2*Math.atan(high/2/13)*180/Math.PI, W/H, 1, 40); cam.position.set(0, at + 13*Math.sin(.16), 13*Math.cos(.16)); cam.lookAt(0, at, 0); cam.updateMatrixWorld(); r.setRenderTarget(null); r.setViewport(0, 0, W*2, H*2); r.setClearColor(0, 0); r.clear(); r.render(scene, cam);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(r.domElement, 0, 0, W, H); document.body.append(c);
+  if (location.search.includes('save')) c.toBlob(b => fetch(`http://localhost:4199/${name}.png`, { method: 'POST', body: b }).then(() => { document.title = name + ' saved'; }));
+}
+const fresh = () => { const p = makePuppy(env, yard, { fine: 1, dense: .8 }); p.fineness(H*2/2.0); p.kit.THIN.value = 0; return p; };
+
+if (!only || only === 'shihtzu') { const p = fresh(); p.do('still'); Object.assign(p.me, { x: 0, z: 0, h: 0 }); for (let i = 0; i < 200; i++) p.tick(1/60); p.do('hi'); for (let i = 0; i < 70; i++) p.tick(1/60); p.do('pet'); p.Q.push({ m: 'calm' }); p.act.step = 2; for (let i = 0; i < 110; i++) p.tick(1/60); for (let i = 0; i < 300 && !(p.kit.eyeU.uLid.value > .97 && p.kit.eyeU.uGlad.value < .4); i++) { p.Q.length || p.Q.push({ m: 'calm' }); p.tick(1/60); } p.root.traverse(o => { if (o.geometry?.type === 'CircleGeometry') o.visible = false; }); for (const h of p.kit.coatHair) h.geometry.instanceCount = h.userData.full; photo('shihtzu', p.root, { high: 2.42, at: 1.0 }); }
+
+/* the same tools, other animals */
+function maker(colours) {
+  const p = fresh(), k = p.kit, root = new THREE.Group(), out = [];
+  const fur = (parent, o, perArea = 38000, fall = .2) => {
+    const before = new Set(k.coatHair), m = k.sculpt({ detail: 30, shells: 40, ...o }), u = m.material.uniforms; parent.add(m); m.updateWorldMatrix(true, false); for (const [n, c] of Object.entries(colours)) if (u[n]) u[n] = col(c); if (o.colours) for (const [n, c] of Object.entries(o.colours)) u[n] = col(c);
+    u.uSoft.value = o.soft ?? 0; u.uOcc.value = k.occ.map((_, i) => o.shade?.[i] ? new THREE.Vector4(...o.shade[i]) : new THREE.Vector4(0, -60, 0, .01)); if (perArea) k.growHair(m, perArea, fall); k.coatHair.filter(h => !before.has(h)).forEach(h => { h.geometry.instanceCount = h.userData.full; }); return m;
+  };
+  return { ...k, root, fur };
+}
+const smooth = (sdf, center, mat, k, n = 90) => { const g = new THREE.SphereGeometry(1, n, n), a = g.attributes.position, N = g.attributes.normal, d = V(); for (let i = 0; i < a.count; i++) { d.fromBufferAttribute(a, i).normalize(); const p = k.onSurface(sdf, center, d); a.setXYZ(i, p.x, p.y, p.z); const q = k.gradient(sdf, p, .002).normalize(); N.setXYZ(i, q.x, q.y, q.z); } return new THREE.Mesh(g, mat); };
+/* a big, wet eye, painted: rim, iris with fibres, pupil and the light in it */
+function eye(R, iris, dark, pupil, rim = '#1d100a') {
+  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), c = S/2, disc = (x, y, a, b, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
+  g.fillStyle = rim; g.fillRect(0, 0, S, S); const q = g.createRadialGradient(c, c + 50, 20, c, c, 212); q.addColorStop(0, iris); q.addColorStop(.62, iris); q.addColorStop(1, dark); disc(c, c, 212, 212, q);
+  for (let i = 0; i < 260; i++) { const a = i/260*6.283 + Math.random()*.02, l = 120 + Math.random()*80; g.strokeStyle = i % 2 ? '#ffffff16' : '#00000016'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(c + Math.cos(a)*70, c + Math.sin(a)*70); g.lineTo(c + Math.cos(a)*l, c + Math.sin(a)*l); g.stroke(); }
+  const top = g.createLinearGradient(0, 30, 0, 250); top.addColorStop(0, '#000000b0'); top.addColorStop(1, '#00000000'); disc(c, c, 212, 212, top); disc(c, c, ...pupil, '#060404');
+  disc(c - 74, c - 82, 48, 54, '#ffffff'); disc(c + 78, c + 78, 20, 22, '#ffffffd0'); const low = g.createRadialGradient(c, c + 190, 10, c, c + 190, 130); low.addColorStop(0, '#ffffff38'); low.addColorStop(1, '#ffffff00'); disc(c, c, 200, 200, low);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const geo = new THREE.SphereGeometry(R*1.25, 48, 32), a = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < a.count; i++) uv.setXY(i, .5 + a.getX(i)/R*.5*.94, .5 + a.getY(i)/R*.5*.94);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.geometry.translate(0, 0, -R*.55); return m;
+}
+const place = (m, at, out, parent) => { m.position.copy(at); m.lookAt(at.clone().add(out)); parent.add(m); return m; };
+
+if (!only || only === 'cat') {
+  const k = maker({ uWhite: '#fff4e2', uWhiteRoot: '#d9b48c', uBrown: '#ee8a34', uBrownRoot: '#a34a12', uBlack: '#c25a17', uBlackRoot: '#6d2a08', uPink: '#e8a08e' }), { ell, sph, smin, cap, ss, lerp, clamp, wob, fur, root } = k;
+  const body = p => smin(smin(ell(p, 0, .46, -.10, .43, .42, .40), ell(p, 0, .70, .05, .33, .38, .29), .25), ell(p, 0, .98, .06, .27, .22, .24), .15), stripe = (v, w = 0) => ss(.25, .75, Math.sin(v) + w);
+  const headY = 1.20, shade = { 0: [0, headY + .02, .10, .50] };
+  fur(root, { sdf: body, center: V(0, .55, 0), detail: 34, shade, style: p => { const bib = ss(.24, .10, Math.abs(p.x) + .10*wob(p.x*2, p.y*2, p.z*2))*ss(.12, .24, p.z); return { len: lerp(.20, .30, bib*ss(.55, .85, p.y)), comb: [p.x*.7, -.9, .15], brown: 1 - bib, black: (1 - bib)*.8*stripe(p.y*17 + Math.abs(p.x)*4 + wob(p.x, p.y, p.z)*1.4) }; } }, 42000, .3);
+  for (const s of [-1, 1]) {
+    fur(root, { sdf: p => smin(cap(p, [s*.17, .62, .20], [s*.15, .10, .36], .125, .10), ell(p, s*.15, .075, .42, .125, .085, .155), .06), center: V(s*.155, .3, .32), stretch: [1, 1.8, 1], detail: 24, shade, style: p => ({ len: lerp(.05, .13, ss(.1, .45, p.y)), comb: [s*.1, -1, .1], brown: ss(.24, .36, p.y), black: .8*ss(.26, .36, p.y)*stripe(p.y*26) }) });
+    fur(root, { sdf: p => smin(ell(p, s*.34, .27, .02, .20, .27, .31), ell(p, s*.36, .075, .27, .115, .08, .19), .10), center: V(s*.34, .2, .06), detail: 24, style: p => ({ len: lerp(.05, .17, ss(.08, .3, p.y)), comb: [s*.4, -.9, 0], brown: ss(.10, .20, p.y - p.z*.1), black: .8*ss(.16, .26, p.y)*stripe(p.y*22 + p.z*8) }) });
+  }
+  fur(root, { sdf: p => { let d = 9; const q = [[.44, .16, -.22], [.68, .17, -.02], [.72, .19, .24], [.54, .18, .47]]; for (let i = 0; i < 3; i++) d = smin(d, cap(p, q[i], q[i + 1], .10, .11), .04); return d; }, center: V(.70, .18, .12), detail: 26, style: p => ({ len: .17, comb: [.3, .1, 1], brown: ss(.50, .38, p.z), black: .8*ss(.44, .34, p.z)*stripe(p.z*20) }) }, 42000, .12);
+  const head = new THREE.Group(); head.position.set(0, headY + .05, .10); head.rotation.set(.02, 0, .10); root.add(head);
+  const skull = p => { let d = ell(p, 0, .02, 0, .47, .385, .39); for (const s of [-1, 1]) d = smin(d, ell(p, s*.24, -.13, .12, .20, .165, .20), .12); d = smin(d, ell(p, .062, -.135, .365, .088, .066, .07), .03); d = smin(d, ell(p, -.062, -.135, .365, .088, .066, .07), .03); return smin(d, ell(p, 0, -.215, .32, .075, .05, .07), .04); };
+  const eyes = [-1, 1].map(s => k.onSurface(skull, V(0, 0, 0), V(s*.215, .025, .40).normalize())), nose = k.onSurface(skull, V(0, -.075, 0), V(0, 0, 1)), ER = .108;
+  fur(head, { sdf: skull, detail: 40, style: p => {
+    const e = Math.min(...eyes.map(q => q.distanceTo(p))), n = p.distanceTo(nose), ax = Math.abs(p.x), muz = 1 - ss(.8, 1.15, Math.hypot(p.x/.21, (p.y + .17)/.115)) * 1, front = ss(.05, .22, p.z), white = Math.max(muz*front, ss(.11, .07, Math.abs(ax - .215))*ss(.19, .15, p.y)*ss(.09, .12, p.y)*front, ss(-.20, -.27, p.y)), c = p.clone().sub(nose).normalize(); c.y -= .35*ss(.2, .4, ax);
+    let len = lerp(.055, .13, ss(.15, .45, n)) + .15*ss(.27, .42, ax)*ss(.12, -.12, p.y); len = lerp(.004, len, ss(ER*.85, ER*1.7, e)); len = lerp(.008, len, ss(.02, .09, n)); len = lerp(len, .035, muz*front*.8);
+    const fore = ss(.10, .2, p.y)*stripe(ax*42 + 1.6, .1)*ss(.24, .16, ax), cheek = ss(.24, .32, ax)*ss(.10, .02, p.y)*stripe(p.y*32 + ax*14); return { len, comb: c.toArray(), brown: 1 - white, black: (1 - white)*clamp(Math.max(fore, cheek*.8) + .75*ss(ER*1.5, ER*1.1, e)*.6), pink: 0 }; } }, 46000, .10);
+  for (const s of [-1, 1]) { const ear = new THREE.Group(); ear.position.set(s*.27, .27, .0); ear.rotation.set(-.05, s*.28, -s*.36); head.add(ear);
+    fur(ear, { sdf: p => { const q = clamp((p.y + .10)/.44), w = Math.sqrt(1 - q*q*.96)*(1 - q*.42); return Math.max((Math.hypot(p.x/.20, (p.z + .02)/.075) - w)*.07, -p.y - .10, p.y - .32); }, center: V(0, .02, -.02), stretch: [1, 1.2, .5], detail: 26, style: (p, n) => { const inn = ss(.1, .6, n.z)*ss(.17, .11, Math.abs(p.x) + p.y*.42); return { len: lerp(.05, .035, inn), comb: [s*.1, .9, 0], brown: 1 - inn*.75, black: .5*ss(.20, .30, p.y), pink: inn }; } }, 36000, 0);
+    for (let i = 0; i < 0; i++); }
+  eyes.forEach((at, i) => { const o = k.gradient(skull, at, .08).lerp(V(0, 0, 1), .45).normalize(); place(eye(ER, '#a9c44a', '#3f5a16', [104, 150]), at.clone().addScaledVector(o, .012), o, head); });
+  const pink = new THREE.MeshPhysicalMaterial({ color: '#d9786c', roughness: .42, clearcoat: .6, clearcoatRoughness: .3 }), nm = new THREE.SphereGeometry(1, 40, 30), na = nm.attributes.position; for (let i = 0; i < na.count; i++) { const y = na.getY(i); na.setXYZ(i, na.getX(i)*.052*(.62 + .5*y), y*.033, na.getZ(i)*.032); } nm.computeVertexNormals(); const n = new THREE.Mesh(nm, pink); n.position.copy(nose).add(V(0, .0, .022)); head.add(n);
+  const line = (pts, w, c) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, w, 8), new THREE.MeshBasicMaterial({ color: c })); head.add(m); }, on = (x, y) => { const p = k.onSurface(skull, V(x, y, 0), V(0, 0, 1)); p.z += .034; return p; };
+  line([on(0, -.10), on(0, -.14), on(-.03, -.172), on(-.075, -.170), on(-.108, -.145)], .0065, '#5a2413'); line([on(0, -.14), on(.03, -.172), on(.075, -.170), on(.108, -.145)], .0065, '#5a2413');
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const a = on(s*(.10 + i*.012), -.115 - i*.022); line([a, a.clone().add(V(s*.20, .02 - i*.03, .05)), a.clone().add(V(s*.46, -.02 - i*.075, -.02))], .0028, '#fff6e8'); }
+  root.position.x = -.13; photo('cat', root, { high: 2.26, at: .93, turn: .12 });
+}
+
+if (!only || only === 'eagle') {
+  const k = maker({ uWhite: '#fffdf6', uWhiteRoot: '#cfc3ae', uBrown: '#8a5a34', uBrownRoot: '#3f2410', uBlack: '#54331c', uBlackRoot: '#1f1108', uPink: '#c98a74' }), { ell, sph, smin, cap, ss, lerp, clamp, wob, fur, root } = k, headY = 1.18, shade = { 0: [0, headY, .06, .48] };
+  const body = p => smin(ell(p, 0, .60, 0, .44, .46, .38), ell(p, 0, .95, .04, .31, .28, .28), .2), scale = p => ss(.2, .8, Math.sin(p.y*24 + (Math.round(p.x*7) % 2)*3.14)*.5 + .5);
+  fur(root, { sdf: body, center: V(0, .62, 0), detail: 36, shade, style: p => ({ len: lerp(.13, .10, ss(.6, .3, p.y)), comb: [p.x*.3, -1, 0], brown: ss(1.02, .92, p.y + .05*Math.sin(p.x*26) + .04*Math.sin(p.x*47 + 1)), black: .75*scale(p)*ss(.95, .8, p.y) }) }, 40000, .16);
+  for (const s of [-1, 1]) {                                             // folded wings, a little open: come here!
+    const wing = new THREE.Group(); wing.position.set(s*.40, .86, .02); wing.rotation.set(.12, s*.15, s*.36); root.add(wing);
+    fur(wing, { sdf: p => { let d = ell(p, s*.02, -.20, 0, .12, .30, .24); for (let i = 0; i < 4; i++) d = smin(d, cap(p, [s*.03, -.2, .10 - i*.09], [s*(.09 - i*.012), -.62 + i*.045, .10 - i*.12], .07, .032), .035); return d; }, center: V(s*.03, -.24, 0), stretch: [.7, 1.4, 1], detail: 34, shade, style: p => ({ len: lerp(.09, .05, ss(-.3, -.55, p.y)), comb: [0, -1, -.1], brown: 1, black: lerp(.25, .95, ss(-.22, -.42, p.y)) }) }, 40000, .1);
+    fur(root, { sdf: p => ell(p, s*.19, .22, .07, .17, .17, .18), center: V(s*.19, .22, .07), detail: 18, style: () => ({ len: .10, comb: [0, -1, 0], brown: 1, black: .1 }) }, 34000, .2);
+    const claw = new THREE.MeshPhysicalMaterial({ color: '#f2ab22', roughness: .5, clearcoat: .5, clearcoatRoughness: .4 }), nail = new THREE.MeshPhysicalMaterial({ color: '#2a2220', roughness: .3, clearcoat: 1 }), leg = new THREE.Mesh(new THREE.CapsuleGeometry(.05, .12, 8, 20), claw); leg.position.set(s*.19, .09, .1); root.add(leg);
+    for (const a of [-.55, 0, .55]) { const dir = V(Math.sin(a + s*.12), 0, Math.cos(a + s*.12)), c = new THREE.CatmullRomCurve3([V(s*.19, .06, .11), V(s*.19, .085, .11).addScaledVector(dir, .10), V(s*.19, .035, .11).addScaledVector(dir, .21)]), toe = new THREE.Mesh(new THREE.TubeGeometry(c, 20, .042, 14), claw), end = new THREE.Mesh(new THREE.SphereGeometry(.042, 20, 14), claw), n = new THREE.Mesh(new THREE.ConeGeometry(.026, .085, 16), nail); end.position.copy(c.getPoint(1)); n.position.copy(end.position).addScaledVector(dir, .055); n.position.y -= .012; n.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().setY(-.35).normalize()); root.add(toe, end, n); }
+  }
+  const head = new THREE.Group(); head.position.set(0, headY + .06, .05); head.rotation.set(.04, 0, -.09); root.add(head);
+  const skull = p => smin(ell(p, 0, .04, 0, .46, .43, .40), ell(p, 0, -.10, .16, .30, .22, .26), .14), eyes = [-1, 1].map(s => k.onSurface(skull, V(0, 0, 0), V(s*.225, .035, .36).normalize())), ER = .134, root0 = k.onSurface(skull, V(0, -.085, 0), V(0, 0, 1));
+  fur(head, { sdf: skull, detail: 38, style: p => { const e = Math.min(...eyes.map(q => q.distanceTo(p))), b = Math.hypot(p.x/1.15, (p.y + .085)*1.1, p.z - root0.z), crest = ss(.22, .38, p.y); let len = .10 + .12*crest*ss(.2, .02, Math.abs(p.x)) + .05*ss(-.12, -.3, p.y); len = lerp(.004, len, ss(ER*.88, ER*1.7, e)); len = lerp(.006, len, ss(.07, .16, b)); const c = p.clone().sub(root0).normalize(); if (crest > .3) c.set(p.x*1.5, .8, -.7); return { len, comb: c.toArray(), brown: 0, black: .30*ss(ER*1.35, ER*1.05, e) }; } }, 46000, .10);
+  eyes.forEach((at, i) => { const s = i ? 1 : -1, o = k.gradient(skull, at, .08).lerp(V(0, 0, 1), .45).normalize(); place(eye(ER, '#f4b52e', '#8a4a08', [146, 152]), at.clone().addScaledVector(o, .012), o, head); });
+  const horn = new THREE.MeshPhysicalMaterial({ color: '#f6a81c', roughness: .38, clearcoat: .8, clearcoatRoughness: .25, vertexColors: true }), hook = p => { const z = p.z - root0.z + .05; return smin(ell(p, 0, -.055, root0.z + .02, .105, .078, .13), cap(p, [0, -.075, root0.z + .10], [0, -.185, root0.z + .155], .052, .008), .06); };
+  const beak = smooth(hook, V(0, -.07, root0.z + .05), horn, k, 120), a = beak.geometry.attributes.position, tint = new Float32Array(a.count*3); for (let i = 0; i < a.count; i++) { const t = ss(-.13, -.185, a.getY(i)); tint.set([1 - t*.45, 1 - t*.55, 1 - t*.4], i*3); } beak.geometry.setAttribute('color', new THREE.BufferAttribute(tint, 3)); head.add(beak);
+  const low = smooth(p => ell(p, 0, -.145, root0.z + .025, .070, .032, .085), V(0, -.145, root0.z + .025), new THREE.MeshPhysicalMaterial({ color: '#e08f14', roughness: .45, clearcoat: .5 }), k, 50); head.add(low); for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.SphereGeometry(.0105, 14, 10), new THREE.MeshBasicMaterial({ color: '#6b3a06' })); h.scale.set(.6, .8, 1.4); h.position.set(s*.060, -.022, root0.z + .105); head.add(h); }
+  photo('eagle', root, { high: 2.2, at: .92, turn: -.10 });
+}
+document.title = 'done';
+</script></body></html>

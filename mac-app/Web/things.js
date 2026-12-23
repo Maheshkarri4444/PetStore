@@ -91,9 +91,16 @@ export function home(den) {
     for (const e of [-1, 1]) add(spread(new RoundedBoxGeometry(long - .02, .13, .05, 2, .010), .7), trim, side, s*(long/2 - .02), -.045, e*(deep/2 - .045));
   }
   for (let i = 0; i < 11; i++) for (const s of [-1, 1]) { const m = add(new RoundedBoxGeometry(.24, .035, deep/11 + .07, 1, .01), shake.clone(), den, s*.095, peak + .125 + (i % 2)*.006, -deep/2 + (i + .5)*deep/11); m.rotation.set(-.05, 0, -s*slope); m.material.color.set(reds[(i*3 + (s > 0 ? 1 : 0)) % 7]); }
-  // a bone above the door
-  const bone = new THREE.Shape(), L = .17, k = .062; bone.moveTo(-L, -k*.55); bone.lineTo(L, -k*.55); bone.absarc(L + .03, -k*.85, k, Math.PI*1.1, Math.PI*2.35, false); bone.absarc(L + .03, k*.85, k, -Math.PI*.35, Math.PI*.9, false); bone.lineTo(-L, k*.55); bone.absarc(-L - .03, k*.85, k, Math.PI*.1, Math.PI*1.35, false); bone.absarc(-L - .03, -k*.85, k, Math.PI*.65, Math.PI*1.9, false);
-  add(new THREE.ExtrudeGeometry(bone, { depth: .03, bevelEnabled: true, bevelSize: .014, bevelThickness: .014, bevelSegments: 4, curveSegments: 16 }), trim, den, 0, 2.31, d/2 + .01);
+  // the board with its name, above the door
+  const board = new THREE.Group(); board.position.set(0, 2.25, d/2 + .045); den.add(board); board.visible = false;
+  const back = add(spread(new RoundedBoxGeometry(1.62, .43, .06, 3, .02), .7), trim, board), face = document.createElement('canvas'); face.width = 1024; face.height = 256; const ink = new THREE.CanvasTexture(face); ink.colorSpace = THREE.SRGBColorSpace; ink.anisotropy = 16;
+  add(spread(new RoundedBoxGeometry(1.52, .335, .03, 3, .012), .7), plank, board, 0, 0, .028); const words = new THREE.Mesh(new THREE.PlaneGeometry(1.44, .36), new THREE.MeshBasicMaterial({ map: ink, transparent: true, depthWrite: false })); words.position.z = .0465; board.add(words); back.castShadow = true;
+  for (const s of [-1, 1]) add(new THREE.SphereGeometry(.022, 14, 10), gloss('#d9b36a', { metalness: .8, roughness: .3 }), board, s*.70, .10, .045);
+  den.userData.name = text => {
+    board.visible = !!text; const c = face.getContext('2d'); c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.textBaseline = 'middle'; let size = 214; const font = () => { c.font = `800 ${size}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`; }; font(); while (size > 60 && c.measureText(text).width > 890) { size -= 4; font(); }
+    c.fillStyle = '#fff3dc'; c.fillText(text, 512, 141); c.fillStyle = '#4a2410'; c.fillText(text, 512, 135); ink.needsUpdate = true;
+  };
+  den.userData.words = words;
   // its bed: a soft ring with a cushion
   const fleece = wool('#b9a78f', '#f3e9d8', 40), cover = wool('#6d7f92', '#a9b8c6', 60, { sheenColor: '#dfe9f4' });
   const ring = new THREE.TorusGeometry(.78, .19, 22, 72), rp = ring.attributes.position, ruv = ring.attributes.uv; for (let i = 0; i < rp.count; i++) { const k = 1 + .05*Math.sin(Math.atan2(rp.getY(i), rp.getX(i))*14); rp.setXYZ(i, rp.getX(i), rp.getY(i), rp.getZ(i)*k); ruv.setXY(i, ruv.getX(i)*5, ruv.getY(i)*1.3); } ring.computeVertexNormals();
@@ -196,23 +203,25 @@ export function bowls(to) {
     // the lowest pieces fall first. each knows where it ends up, so the heap is always the same good heap
     const bits = [], many = [pill, bone].map((g, j) => {
       const mine = spots.map((p, i) => [p, i]).filter(([, i]) => i % 3 === 2 ? j : !j), m = shade(new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .82, color: '#ffffff' }), mine.length)); m.frustumCulled = false; m.userData.many = true;
-      mine.forEach(([p, i], n) => { bits.push({ m, n, p, q: q.setFromEuler(e.set(rn()*1.4 - .7 + (j ? Math.PI/2 : 0), rn()*6.3, rn()*1.4 - .7)).clone(), at: START + POUR*(i + rn()*6)/spots.length, dx: rn() - .5, dz: rn() - .5, axis: V(rn() - .5, rn() - .5, rn() - .5).normalize() }); m.setColorAt(n, col.set(tones[(n*7 + j) % 5])); }); foodBowl.add(m); return m;
+      mine.forEach(([p, i], n) => { bits.push({ m, n, p, rank: i/spots.length, q: q.setFromEuler(e.set(rn()*1.4 - .7 + (j ? Math.PI/2 : 0), rn()*6.3, rn()*1.4 - .7)).clone(), at: START + POUR*(i + rn()*6)/spots.length, dx: rn() - .5, dz: rn() - .5, axis: V(rn() - .5, rn() - .5, rn() - .5).normalize() }); m.setColorAt(n, col.set(tones[(n*7 + j) % 5])); }); foodBowl.add(m); return m;
     });
-    const FALL = .40, one = V(), at = V(), turn = new THREE.Quaternion(), MOUTH = V(.02, .74, 0);
+    let was0 = 1; const FALL = .40, one = V(), at = V(), turn = new THREE.Quaternion(), MOUTH = V(.02, .74, 0);
     /* t: seconds since the packet was picked up, 99 when the bowl is full. left: how much is still there of what was in it before */
     const lay = (t, left) => { for (const b of bits) {
       const u = (t - b.at)/FALL, k = clamp(u), hop = u > 1 && u < 1.7 ? Math.sin((u - 1)/.7*Math.PI)*.022 : 0, old = u < 0; let size = u < 0 ? left : 1; at.copy(b.p); turn.copy(b.q);
-      if (old) at.y -= (1 - left)*.10; else if (u < 1.7) { at.set(lerp(MOUTH.x + b.dx*.13, b.p.x, k), lerp(MOUTH.y + b.dz*.05, b.p.y, k*k) + hop, lerp(b.dz*.20, b.p.z, k)); turn.premultiply(q.setFromAxisAngle(b.axis, (1 - k)*7)); }
+      if (b.rank > (u < 0 && t < 90 ? was0 : food.level)) size = 0; else if (old) at.y -= (1 - left)*.10; else if (u < 1.7) { at.set(lerp(MOUTH.x + b.dx*.13, b.p.x, k), lerp(MOUTH.y + b.dz*.05, b.p.y, k*k) + hop, lerp(b.dz*.20, b.p.z, k)); turn.premultiply(q.setFromAxisAngle(b.axis, (1 - k)*7)); }
       b.m.setMatrixAt(b.n, m4.compose(at, turn, one.setScalar(Math.max(1e-4, size))));
     } for (const m of many) m.instanceMatrix.needsUpdate = true; };
     const smooth = (a, b, x) => ss(a, b, x), pose = t => {           // up, over the bowl, tipped, shaken, and back to its place
       const up = smooth(0, .75, t)*(1 - smooth(END, END + .9, t)), tip = smooth(.45, START, t)*(1 - smooth(END - .15, END + .55, t)), busy = smooth(START - .1, START + .15, t)*(1 - smooth(END - .4, END - .1, t));
       pack.position.set(lerp(-.02, .57, up), 1.33*up + Math.sin(t*21)*.022*busy, lerp(-.76, 0, up)); pack.rotation.set(0, .16*(1 - up), 2.05*tip + Math.sin(t*17)*.05*busy); packShade.material.opacity = .55*(1 - up*.85);
     };
-    pose(0); lay(99, 1);
-    return { t: 99, was: 1, pack, get busy() { return this.t < END + .95; }, empty() { this.t = 98; this.was = 0; for (const b of bits) b.m.setMatrixAt(b.n, m4.makeScale(1e-4, 1e-4, 1e-4)); for (const m of many) m.instanceMatrix.needsUpdate = true; this.full = false; }, full: true,
-      pour() { if (this.busy) return false; this.t = 0; this.was = this.full ? 1 : 0; this.full = true; return true; },
-      tick(dt) { if (!this.busy) return false; this.t += dt; pose(this.busy ? this.t : 0); lay(this.busy ? this.t : 99, this.was*(1 - smooth(.1, .7, this.t))); return true; } };
+    /* level: how full the bowl is, from 0 to 1 */
+    const food = { t: 99, level: 1, get busy() { return this.t < END + .95; },
+      empty() { this.t = 98; this.level = 0; lay(99, 1); }, eat(k) { this.level = Math.max(0, this.level - k); if (this.level < .02) this.level = 0; lay(99, 1); },
+      pour() { if (this.busy) return false; this.t = 0; was0 = this.level || -1; this.level = 1; return true; },
+      tick(dt) { if (!this.busy) return false; this.t += dt; pose(this.busy ? this.t : 0); lay(this.busy ? this.t : 99, was0 > 0 ? 1 - smooth(.1, .7, this.t) : 0); return true; } };
+    pose(0); lay(99, 1); return food;
   }
 }
 

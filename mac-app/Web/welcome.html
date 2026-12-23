@@ -9,7 +9,20 @@
   body { display: flex; flex-direction: column; background: var(--paper); }
   #stage { position: relative; height: 380px; flex: none; overflow: hidden; background: linear-gradient(#a9cbe2, #d5e6ee 78%, #dfeaee); }
   #stage canvas { position: absolute; left: 0; top: 0; will-change: transform; }
-  /* a small desktop for the second and third slide */
+  /* which pet? */
+  #pets { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 16px; padding-top: 18px; transition: opacity .35s, transform .55s cubic-bezier(.2, .9, .25, 1); } #stage.away #pets { opacity: 0; transform: translateX(-60px); pointer-events: none; visibility: hidden; transition: opacity .3s, transform .5s, visibility 0s .5s; }
+  #pets button { position: relative; width: 186px; height: 286px; padding: 0; border-radius: 24px; background: #ffffff70; box-shadow: 0 1px 0 #fff8 inset, 0 8px 22px #17364d24; transition: background .25s, box-shadow .25s, transform .35s cubic-bezier(.2, .9, .25, 1); display: block; }
+  #pets img { position: absolute; left: 4px; top: 10px; width: 178px; height: 208px; object-fit: contain; pointer-events: none; }
+  #pets b { position: absolute; left: 0; right: 0; bottom: 34px; font-size: 17px; font-weight: 700; } #pets small { position: absolute; left: 0; right: 0; bottom: 15px; font-size: 13px; font-weight: 500; color: var(--soft); }
+  #pets button[aria-checked=true] { background: #fffdf8; box-shadow: 0 0 0 3px var(--roof), 0 14px 30px #17364d40; transform: translateY(-4px); }
+  #pets button[aria-checked=true]::after { content: ""; position: absolute; right: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--roof) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 13.5l4 4 7-8.5'/%3E%3C/svg%3E"); }
+  #pets .locked:hover { background: #ffffff70; } #pets .locked:active { transform: none; } #pets .locked.no { animation: no .4s; } @keyframes no { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+  /* the board that hangs across a pet that is still on its way */
+  .soon { position: absolute; left: 50%; top: 152px; margin-left: -72px; width: 144px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 8px; color: #4a2410; font: 700 14.5px/1 var(--font); transform: rotate(-4deg); background: repeating-linear-gradient(178deg, #0000 0 6px, #7a451a24 6px 7px), linear-gradient(#e9b97c, #cf9654); box-shadow: 0 0 0 2.5px #fff3df, 0 5px 12px #17364d59; }
+  .soon::before, .soon::after { content: ""; position: absolute; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: #8d5a2a; } .soon::before { left: 6px; } .soon::after { right: 6px; }
+  #name { display: block; width: 260px; height: 46px; margin: 16px auto 0; padding: 0 16px; text-align: center; font: 700 19px/1 var(--font); color: var(--ink); background: #fff; border: 1.5px solid #17364d33; border-radius: 14px; -webkit-user-select: text; user-select: text; cursor: text; } #name::placeholder { color: #17364d61; font-weight: 500; }
+  button.main:disabled { background: #17364d2e; }
+  /* a small desktop for the last two slides */
   #mac { position: absolute; left: 50%; top: 58px; width: 480px; height: 284px; margin-left: -240px; border-radius: 16px; background: linear-gradient(160deg, #3f6f92, #6fa3bd 55%, #bcd6d8); box-shadow: 0 0 0 7px #16242f, 0 24px 44px #17364d40; opacity: 0; transform: translateY(26px) scale(.96); transition: opacity .5s, transform .7s cubic-bezier(.2, .9, .25, 1); }
   #mac.on { opacity: 1; transform: none; }
   #mac::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 13px; border-radius: 16px 16px 0 0; background: #ffffff38; }
@@ -36,18 +49,24 @@
 </style>
 </head>
 <body>
-<div id="stage" aria-hidden="true">
+<div id="stage">
   <div id="mac"><div id="dock"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
   <canvas id="home"></canvas>
   <div id="line"><b></b></div><div id="slider"><i></i></div>
   <svg id="cursor" viewBox="0 0 22 28"><path d="M3 2v19l4.6-4.3 3 7 3.4-1.5-3-6.8 6.3-.5z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div id="pets" role="radiogroup" aria-labelledby="which">
+    <button role="radio" aria-checked="true"><img src="pets/shihtzu.png" alt="" draggable="false"><b>Shih Tzu</b><small>Ready to move in</small></button>
+    <button role="radio" aria-checked="false" aria-disabled="true" class="locked"><img src="pets/cat.png" alt="" draggable="false"><span class="soon"><svg width="12" height="15" viewBox="0 0 12 15" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="6.5" width="10" height="7.5" rx="2" fill="currentColor"/><path d="M3 6.5V4a3 3 0 016 0v2.5"/></svg>Coming soon</span><b>Orange cat</b><small>Locked</small></button>
+    <button role="radio" aria-checked="false" aria-disabled="true" class="locked"><img src="pets/eagle.png" alt="" draggable="false"><span class="soon"><svg width="12" height="15" viewBox="0 0 12 15" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="6.5" width="10" height="7.5" rx="2" fill="currentColor"/><path d="M3 6.5V4a3 3 0 016 0v2.5"/></svg>Coming soon</span><b>Little eagle</b><small>Locked</small></button>
+  </div>
 </div>
 <div id="text" aria-live="polite">
-  <section><h1>Welcome to petStore</h1><p>A home and a playground for your pet, right on your desktop. Setting it up takes less than a minute.</p></section>
+  <section><h1 id="which">Choose your pet</h1><p>Welcome to petStore! Your pet gets a home and a playground right on your desktop.</p></section>
+  <section><h1>Give your puppy a name</h1><input id="name" type="text" maxlength="12" placeholder="Name" aria-label="Name of your puppy" autocomplete="off" spellcheck="false"><p>It goes on the board above the door.</p></section>
   <section><h1>First, choose the base</h1><p>Drag the line up or down. That height becomes the floor everything stands on. The line itself disappears afterwards.</p></section>
   <section><h1>Then, arrange everything</h1><p>Drag things left or right, and use one slider to size them all together. Open petStore again whenever you want to change it.</p></section>
 </div>
-<footer><button id="back">Back</button><div id="dots"><i></i><i></i><i></i></div><button id="next" class="main">Next</button></footer>
+<footer><button id="back">Back</button><div id="dots"><i></i><i></i><i></i><i></i></div><button id="next" class="main">Next</button></footer>
 <script type="module">
 import { World } from './world.js';
 import { Springs, clamp, calm, tell } from './motion.js';
@@ -55,35 +74,45 @@ const $ = id => document.getElementById(id), world = new World($('home')), W = i
 const slides = [...document.querySelectorAll('#text section')], dots = [...$('dots').children];
 let page = -1, since = 0, mouse = 0;
 
-/* all: 0 shows only the home, 1 the whole row. shift moves the home along, grow is where the slider stands */
+const known = location.search.includes('known'), LAST = known ? 1 : 3; let name = '', then = 0; if (known) { slides.splice(2); dots.splice(2).forEach(d => d.remove()); }          // whoever has its desktop set up already, only has to choose and name
+
+/* all: 0 shows only the home with the pet beside it, 1 the whole row. shift moves the home along, grow is where the slider stands */
 world.climbers(false, true); const full = 440/world.wide, big = 236/world.tall; world.look({ w: W, h: H, base: 60, scale: full, whole: true }); const row = world.spread();
-const s = new Springs({ all: 0, scale: big, y: -20, turn: .42, shift: 0, grow: 1 }, draw).tune('y', 150, 17).tune('scale', 130, 21).tune('all', 90, 17).tune('turn', 40, 12);
+const s = new Springs({ all: 0, scale: big, y: 318, turn: .42, shift: -1.35, grow: 1 }, draw).tune('y', 150, 17).tune('scale', 130, 21).tune('all', 90, 17).tune('turn', 40, 12);
 function draw(a) {
   const all = clamp(a.all, 0, 1); world.pop = all; world.look({ base: H - a.y, scale: a.scale });
-  world.put(row.map((x, i) => i === 1 ? x*all + a.shift : x + (i === 0 ? Math.max(0, a.shift) : 0))); world.serve(); world.home.body.rotation.y = a.turn; world.render();
+  world.put(row.map((x, i) => i === 1 ? x*all + a.shift : x + (i === 0 ? Math.max(0, a.shift) : 0))); world.serve(); world.home.body.rotation.y = a.turn;
+  const pet = world.pet; if (pet) { if (page > 1) { world.lay(); if (!pet.asleep) pet.rest(); } else { if (pet.asleep) { pet.do('still'); Object.assign(pet.me, { x: 1.75, z: .1, h: -.15, lie: 0, asleep: 0, up: 0 }); } world.lay(); Object.assign(world.yard.spot, { x: 1.75, z: .1, face: -.15 }); } }
+  world.render();
   $('line').style.transform = `translate3d(0, ${a.y}px, 0)`; const knob = W/2 - 75 + 12 + a.grow*112; $('slider').firstChild.style.transform = `translateX(${12 + a.grow*112}px)`;
-  const [hx, hy] = world.spot(world.home.x, 1.6), k = page === 2 ? reach : 0, c = page === 1 ? [MAC.x + MAC.w - 46, a.y] : [hx + (knob + 7 - hx)*k, hy + (98 - hy)*k]; $('cursor').style.transform = `translate3d(${c[0]}px, ${c[1]}px, 0)`;
+  const [hx, hy] = world.spot(world.home.x, 1.6), k = page === 3 ? reach : 0, c = page === 2 ? [MAC.x + MAC.w - 46, a.y] : [hx + (knob + 7 - hx)*k, hy + (98 - hy)*k]; $('cursor').style.transform = `translate3d(${c[0]}px, ${c[1]}px, 0)`;
 }
 let reach = 0;
 /* each slide acts out what it says */
-const acts = [
-  t => ({ turn: .42 + mouse*.28 + Math.sin(t*.5)*.07 }),
+const side = { all: 0, scale: big, y: 318, shift: -1.35 }, acts = [
+  () => ({ turn: .42 }),
+  t => ({ turn: .36 + mouse*.14 + Math.sin(t*.5)*.05 }),
   t => ({ y: FLOOR + 6 - (.5 - .5*Math.cos(Math.max(0, t - 1)*1.15))*80, turn: .42 }),
   t => { const u = (Math.max(0, t - 1) % 8)/8, e = (a, b) => { const k = clamp((u - a)/(b - a), 0, 1); return k*k*(3 - 2*k); }; reach = e(.36, .46) - e(.88, .98); const grow = 1 - .62*(e(.48, .62) - e(.68, .82)); return { y: FLOOR, shift: .62*(e(.04, .17) - e(.20, .33)), grow, scale: full*(.55 + .45*grow), turn: .42 }; },
 ];
-let ticking = false;
-function act(now) { if (page < 0) return; s.go(acts[page]((now - since)/1000)); requestAnimationFrame(act); }
+let ticking = false, last = 0;
+function act(t) { const dt = clamp((t - last)/1000, 0, .05); last = t; if (page > 0) { world.pet?.tick(dt); s.go(acts[page]((t - since)/1000)); draw(s.at); } requestAnimationFrame(act); }
 function show(n) {
-  slides.forEach((el, i) => { el.style.setProperty('--away', Math.sign(i - n)); el.classList.toggle('on', i === n); }); dots.forEach((d, i) => d.classList.toggle('on', i === n));
-  page = n; since = performance.now(); $('mac').classList.toggle('on', n > 0); $('line').style.opacity = n === 1 ? 1 : 0; $('cursor').style.opacity = n ? 1 : 0; $('slider').style.opacity = n === 2 ? 1 : 0;
-  $('back').style.visibility = n ? 'visible' : 'hidden'; $('next').textContent = n === 2 ? 'Set up my desktop' : 'Next';
-  s.go(n ? { all: 1, scale: full, y: FLOOR, shift: 0, grow: 1 } : { all: 0, scale: big, y: 318, shift: 0 });
-  if (!ticking && !calm) { ticking = true; requestAnimationFrame(act); } else if (calm) s.go(acts[n](3.2));
+  slides.forEach((el, i) => { el.style.setProperty('--away', Math.sign(i - n)); el.classList.toggle('on', i === n); }); dots.forEach((d, i) => d.classList.toggle('on', i === n)); if (n && !world.pet) world.adopt(name);
+  $('home').style.opacity = n ? 1 : 0; $('stage').classList.toggle('away', n > 0); page = n; since = performance.now(); $('mac').classList.toggle('on', n > 1); $('line').style.opacity = n === 2 ? 1 : 0; $('cursor').style.opacity = n > 1 ? 1 : 0; $('slider').style.opacity = n === 3 ? 1 : 0;
+  $('back').style.visibility = n ? 'visible' : 'hidden'; ready();
+  s.go(n > 1 ? { all: 1, scale: full, y: FLOOR, shift: 0, grow: 1 } : side); if (n === 1) $('name').focus({ preventScroll: true }); else if (document.activeElement === $('name')) $('name').blur();
+  if (!ticking && !calm) { ticking = true; requestAnimationFrame(act); } else if (calm) { s.go(acts[n](3.2)); draw(s.at); }
 }
-$('next').onclick = () => page < 2 ? show(page + 1) : tell('welcomed'); $('back').onclick = () => page > 0 && show(page - 1);
-addEventListener('keydown', e => { if (e.key === 'ArrowRight' && page < 2) show(page + 1); if (e.key === 'ArrowLeft' && page > 0) show(page - 1); if (e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') $('next').click(); });
-addEventListener('mousemove', e => { mouse = e.clientX/W*2 - 1; }); addEventListener('contextmenu', e => e.preventDefault());
-s.set({}); show(0); tell('ready');
+const ready = () => { $('next').disabled = page === 1 && !name; $('next').textContent = page < LAST ? 'Next' : known ? 'Bring my pet home' : 'Set up my desktop'; };
+const next = () => { if ($('next').disabled) return; page < LAST ? show(page + 1) : tell('welcomed', { pet: 'shihtzu', called: name }); };
+$('next').onclick = next; $('back').onclick = () => page > 0 && show(page - 1);
+$('name').oninput = e => { const was = name; name = e.target.value.trim(); world.call(name); ready(); if (name && !was) { world.pet?.tap(); } if (calm) draw(s.at); };
+for (const b of $('pets').children) b.onclick = () => { if (!b.classList.contains('locked')) return; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); };
+addEventListener('keydown', e => { const typing = e.target === $('name'); if (e.key === 'ArrowRight' && !typing && page < LAST) next(); if (e.key === 'ArrowLeft' && !typing && page > 0) show(page - 1); if (e.key === 'Enter' && (typing || document.activeElement?.tagName !== 'BUTTON')) next(); });
+addEventListener('mousemove', e => { mouse = e.clientX/W*2 - 1; }); addEventListener('contextmenu', e => { if (e.target !== $('name')) e.preventDefault(); });
+$('home').style.transition = 'opacity .4s'; s.set({}); show(0); Promise.all([...document.images].map(i => i.decode().catch(() => {}))).then(() => { tell('ready'); setTimeout(() => { if (!world.pet) { world.adopt(name); draw(s.at); } }, 700); });          // the puppy is made while you look at the pictures
+if (!window.webkit?.messageHandlers?.petStore) window.world = world;          // opened in a browser, to work on it
 </script>
 </body>
 </html>
