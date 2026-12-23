@@ -40,7 +40,7 @@
 </script>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="A happy, fluffy 3D Shih Tzu puppy that can wave, run, spin, fetch a ball, score goals, climb steps, eat and drink. It starts asleep in its little home. Press space to wake it or pet it."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="A happy, fluffy 3D Shih Tzu puppy that can wave, run, spin, fetch a ball, score goals, climb steps, eat, drink and sleep in its home. It starts asleep in its little home. Press space to wake it or pet it."></canvas>
 <p id="hint" aria-live="polite">Tap the home to wake the puppy</p>
 <div id="moves" role="group" aria-label="Things the puppy can do">
   <button type="button" data-do="hi" aria-pressed="false">Say hi</button>
@@ -50,6 +50,7 @@
   <button type="button" data-do="ball" aria-pressed="false">Play ball</button>
   <button type="button" data-do="foot" aria-pressed="false">Football</button>
   <button type="button" data-do="climb" aria-pressed="false">Climb</button>
+  <button type="button" data-do="sleep" aria-pressed="false">Sleep</button>
   <button type="button" data-do="food" aria-pressed="false">Food</button>
 </div>
 
@@ -819,7 +820,7 @@ const eyeMat = s => new THREE.ShaderMaterial({
       // the opening between the lids: rounded, a little longer toward the inner corner
       float x = q.x*uSide, ax = abs(x + .03)/(x < 0. ? 1.03 : .97), hx = max(0., 1.-pow(ax, 2.15));
       float mid = mix(-.52, .20, uGlad)*hx - .10*uGlad;
-      float top = mix(mid, (.80 - .05*x)*pow(hx,.80)*(1. - uSad*.52*smoothstep(-.75,.75,x)), uLid), bot = mix(mid, -.80*pow(hx,.84), uLid);
+      float top = mix(mid, .96*pow(hx,.50)*(1. - uSad*.52*smoothstep(-.75,.75,x)), uLid), bot = mix(mid, -.92*pow(hx,.52), uLid);
       float d = min(top - q.y, q.y - bot), w = fwidth(d) + .004;
       vec2 k = q - uLook*.15; float r = length(k), an = atan(k.y,k.x);
 
@@ -831,7 +832,7 @@ const eyeMat = s => new THREE.ShaderMaterial({
       vec3 c = mix(vec3(.0025,.002,.002), iris, smoothstep(.50,.66,r));
       vec3 white = vec3(.20,.135,.10)*(.75+.25*n2(q*9.));
       c = mix(c, white, smoothstep(.90,1.0,r));
-      c *= mix(.30,1.,smoothstep(0.,.42,top - q.y))*mix(.55,1.,smoothstep(0.,.2,q.y - bot));      // shadow of the lids
+      c *= mix(mix(.30,.62,uLid),1.,smoothstep(0.,mix(.42,.14,uLid),top - q.y))*mix(.55,1.,smoothstep(0.,.2,q.y - bot));      // shadow of the lids
 
       // cornea
       vec3 Rf = reflect(-E, N); float fr = .03 + .32*pow(1.-clamp(dot(N,E),0.,1.),4.);
@@ -1316,7 +1317,7 @@ function growHair(m, perArea, fall = .22) {
         cb = C0;
         if(uEye > 0.){                                                            // lid hair: follows the lids, gone where the eye is open
           vec2 q = iRoot.xy/uEye; float hx = max(0., 1.-pow(abs(q.x), 2.15)), mid = mix(-.52,.20,uGlad)*hx - .10*uGlad;
-          float top = mix(mid, .80*pow(hx,.8)*(1. - uSad*.52*smoothstep(-.75,.75,q.x*uEyeS)), uLid), bot = mix(mid, -.80*pow(hx,.84), uLid), up = q.y > (top+bot)*.5 ? 1. : -1.;
+          float top = mix(mid, .96*pow(hx,.50)*(1. - uSad*.52*smoothstep(-.75,.75,q.x*uEyeS)), uLid), bot = mix(mid, -.92*pow(hx,.52), uLid), up = q.y > (top+bot)*.5 ? 1. : -1.;
           float off = up > 0. ? q.y - top : bot - q.y;
           len *= smoothstep(.09,.22,off); cb = vec3(q.x*.7, up*.75, 0.);
         }
@@ -1391,7 +1392,7 @@ function hits(e) {
 }
 function pet(big = true) {
   joy = Math.min(14, joy + (big ? 10 : 1.5)); patAge = 0;
-  if (big && hop > .75 && act.name !== 'climb' && act.name !== 'food') hop = 0;
+  if (big && hop > .75 && act.name !== 'climb' && act.name !== 'sleep' && act.name !== 'food') hop = 0;
   for (let i = 0; i < (big ? 4 : 1); i++) setTimeout(heart, i*110);
   hint.classList.add('gone');
   if (act.name === 'idle') begin('pet');
@@ -1411,10 +1412,15 @@ const atHome = () => Math.hypot(me.x, me.z) < .2 && Math.abs(wrap(me.h)) < .15;
 function command(name) {
   if (ball.on && ball.kind === name) { putAway(); begin('home'); show(null); say(''); return; }          // the same button ends the game
   if (name === 'run' && act.name === 'run') { begin('home'); show(null); return; }
-  if (name === 'climb') {                                       // asleep: wakes. on its way to bed: comes back out. halfway up: the game ends
-    if (act.name === 'climb') { if (!wake()) { packClimb(); begin('home'); show(null); say(''); } return; }
-    if (ball.on) putAway(); if (E.on) packFood();
-    joy = 0; show(name); say(''); placeClimb(); begin('climb'); C.stage = 'bed'; C.t = 0; return;
+  if (name === 'climb') {                                       // sitting by the steps: goes again. halfway up: the game ends
+    if (act.name === 'climb') { if (!again()) { packClimb(); begin('home'); show(null); say(''); } return; }
+    if (C.on) packClimb(); if (ball.on) putAway(); if (E.on) packFood();
+    joy = 0; show(name); say(''); placeClimb(); begin('climb'); C.stage = 'base'; C.t = 0; return;
+  }
+  if (name === 'sleep') {                                       // to bed, or up again
+    if (act.name === 'sleep') { if (!wake()) toBed(); return; }
+    if (C.on) packClimb(); if (ball.on) putAway(); if (E.on) packFood();
+    joy = 0; show(name); say(''); placeHome(); begin('sleep'); C.stage = 'bed'; C.t = 0; return;
   }
   if (name === 'food') {
     if (act.name === 'food') { packFood(); begin('home'); show(null); say(''); return; }
@@ -1570,7 +1576,7 @@ const letGo = e => {
 addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true);
 
 canvas.addEventListener('pointermove', e => {
-  const b = onBall(e) || C.on && act.name === 'climb' && ['sleep', 'settle', 'bed'].includes(C.stage) && tapsDen(e) || E.on && tapsPack(e); over = hits(e) && !b; canvas.classList.toggle('pet', over || b);
+  const b = onBall(e) || act.name === 'sleep' && tapsDen(e) || act.name === 'climb' && C.stage === 'rest' && tapsSteps(e) || E.on && tapsPack(e); over = hits(e) && !b; canvas.classList.toggle('pet', over || b);
   if (!down || e.pointerType === 'mouse' && !e.buttons) aim.copy(ndc);
   lastMove = now;
   if (over && !e.buttons && me.lie < .1) { stroke += Math.hypot(e.movementX, e.movementY); if (stroke > 420) { stroke = 0; pet(false); } }
@@ -1578,10 +1584,10 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; canvas.classList.add('drag'); });
 addEventListener('pointerup', e => {
   canvas.classList.remove('drag');
-  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { if (act.name === 'climb' && (tapsDen(e) || hits(e)) && wake()) { /* up it gets */ } else if (E.on && tapsPack(e)) pourFood(); else if (hits(e)) pet(); }
+  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { if (act.name === 'sleep' && (tapsDen(e) || hits(e)) && wake()) { /* up it gets */ } else if (act.name === 'sleep' && !hits(e) && tapsDen(e)) toBed(); else if (act.name === 'climb' && !hits(e) && tapsSteps(e) && again()) { /* once more */ } else if (E.on && tapsPack(e)) pourFood(); else if (hits(e)) pet(); }
   down = null;
 });
-canvas.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!(act.name === 'climb' && wake()) && !pourFood()) pet(); } });
+canvas.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!(act.name === 'sleep' && wake()) && !pourFood()) pet(); } });
 
 function resize() {
   const w = innerWidth, h = innerHeight, a = w/h;
@@ -1648,6 +1654,7 @@ function think(dt) {
   } else if (act.name === 'ball') play(dt);
   else if (act.name === 'foot') foot(dt);
   else if (act.name === 'climb') climb(dt);
+  else if (act.name === 'sleep') sleep(dt);
   else if (act.name === 'food') feed(dt);
 }
 // where the mouth is when it stands with its head up, and when it bows to the floor: height, and how far in front of it
@@ -1915,7 +1922,7 @@ function roll(dt) {
   ballMesh.position.copy(ball.p); ground.material.uniforms.uBall.value.set(ball.p.x, ball.p.y, ball.p.z, ball.r);
 }
 /* ------------------------------------------------------------------ a home to sleep in, and three steps to climb */
-const STEP = .60, C = { stage: '', t: 0, n: 0, on: false, pop: 0, air: null, home: V(), door: V(), base: V(), land: V(), look: V(), out: 0, up: 0, tops: [V(), V(), V()] };
+const STEP = .60, C = { stage: '', t: 0, n: 0, on: false, pop: 0, air: null, home: V(), door: V(), base: V(), land: V(), look: V(), spot: V(), kind: '', pops: [0, 0], out: 0, up: 0, tops: [V(), V(), V()] };
 const den = new THREE.Group(), stairs = [], DEN = { w: 2.7, d: 2.4, eave: 1.8, peak: 3.0, r: .9, y: 1.05 }; den.visible = false; scene.add(den);
 const denShade = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.ShadowMaterial({ color: '#0d1c30', opacity: .30, depthWrite: false }));
 {
@@ -1998,25 +2005,31 @@ const denShade = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.Shado
     if (i) for (const x of [-1, 1]) { const m = add(new THREE.CylinderGeometry(.026, .026, D - .26, 14), leg, g, x*(W/2 - .13), tall*.55, 0); m.rotation.x = Math.PI/2; }
   }
 }
-/* laid out across the screen as you see it now: the home on the left, the steps going up to the right */
+/* laid out across the screen as you see it now: the steps going up to the right */
 function placeClimb() {
   axes(); const at = (o, r, a) => o.set(0, 0, 0).addScaledVector(right, r).addScaledVector(away, a);
-  const u = at(V(), .86, .51).normalize(), n = at(V(), .42, -.91).normalize();
-  at(C.home, -2.25, 1.55); C.out = Math.atan2(n.x, n.z); C.door.copy(C.home).addScaledVector(n, 2.35); C.up = Math.atan2(u.x, u.z);
-  at(C.tops[0], 1.15, .70); for (let i = 0; i < 3; i++) { C.tops[i].addScaledVector(u, 0); if (i) C.tops[i].copy(C.tops[0]).addScaledVector(u, i*1.80); }
+  const u = at(V(), .86, .51).normalize();
+  C.up = Math.atan2(u.x, u.z);
+  at(C.tops[0], -1.05, .45); for (let i = 0; i < 3; i++) { C.tops[i].addScaledVector(u, 0); if (i) C.tops[i].copy(C.tops[0]).addScaledVector(u, i*1.80); }
   C.tops.forEach((p, i) => { stairs[i].position.copy(p).setY(0); stairs[i].rotation.y = C.up; p.y = STEP*(i + 1); });
-  C.base.copy(C.tops[0]).setY(0).addScaledVector(u, -1.62); at(C.land, 2.15, -.70); at(C.look, .55, .75);
-  den.position.copy(C.home); den.rotation.y = C.out; C.on = true;
+  C.base.copy(C.tops[0]).setY(0).addScaledVector(u, -1.62); at(C.land, .35, -1.0); at(C.look, .12, .60); C.kind = 'climb'; C.on = true;
+}
+/* just the home, with room beside it for a good stretch */
+function placeHome() {
+  axes(); const at = (o, r, a) => o.set(0, 0, 0).addScaledVector(right, r).addScaledVector(away, a), n = at(V(), .42, -.91).normalize();
+  at(C.home, -1.20, 1.25); C.out = Math.atan2(n.x, n.z); C.door.copy(C.home).addScaledVector(n, 2.25); at(C.spot, 1.50, -.45); at(C.look, .22, .45);
+  den.position.copy(C.home); den.rotation.y = C.out; C.kind = 'sleep'; C.on = true;
 }
 function packClimb() { C.on = false; C.stage = ''; const was = C.air; C.air = null;
   if (me.y > .01 || was) { leapTo(V(me.x + Math.sin(me.h)*.5, 0, me.z + Math.cos(me.h)*.5), .12, .08); C.air.jolt = pup.position.clone(); C.air.tilt = -pup.rotation.x; } }
-const climbZoom = () => Math.max(2.32, 10.4/(2.816*Math.max(camera.aspect, .92)));         // room for the home and all three steps
+const climbZoom = () => C.kind === 'sleep' ? Math.max(1.80, 7.4/(2.816*Math.max(camera.aspect, .92))) : Math.max(2.32, 8.8/(2.816*Math.max(camera.aspect, .92)));
 function popClimb(dt) {
-  const was = C.pop; C.pop = clamp(C.pop + (C.on ? dt*1.5 : -dt*3)); if (C.pop === 0 && was === 0) return;
-  const s = (a) => { const t = clamp((C.pop*1.6 - a)); return t <= 0 ? 0 : 1 + 2.2*(t - 1)**3 + 1.2*(t - 1)**2; };
-  [den, ...stairs].forEach((g, i) => { const k = s(i*.2); g.visible = k > .01; g.scale.setScalar(Math.max(k, .001)); }); denShade.visible = C.pop > 0;
-  if (was !== C.pop) renderer.shadowMap.needsUpdate = true;
+  const was = C.pops[0] + C.pops[1]; ['sleep', 'climb'].forEach((k, i) => { C.pops[i] = clamp(C.pops[i] + (C.on && C.kind === k ? dt*1.5 : -dt*3)); }); C.pop = Math.max(...C.pops); if (C.pop === 0 && was === 0) return;
+  const s = (p, a) => { const t = clamp((p*1.6 - a)); return t <= 0 ? 0 : 1 + 2.2*(t - 1)**3 + 1.2*(t - 1)**2; };
+  [den, ...stairs].forEach((g, i) => { const k = s(C.pops[i ? 1 : 0], i ? (i - 1)*.2 : 0); g.visible = k > .01; g.scale.setScalar(Math.max(k, .001)); }); denShade.visible = C.pop > 0;
+  if (was !== C.pops[0] + C.pops[1]) renderer.shadowMap.needsUpdate = true;
 }
+const tapsSteps = e => { if (!C.on) return false; point(e); return ray.intersectObjects(stairs, true).length > 0; };
 const tapsDen = e => { if (!C.on) return false; point(e); return ray.intersectObject(den, true).length > 0; };
 /* little z's drift out of the door while it sleeps */
 const zeds = (() => {
@@ -2348,7 +2361,31 @@ function eat(dt, t, go) {
   if (t >= end) { E.n++; E.t = 0; E.from = y; if (!pile.length) { E.left = 0; E.nuzzle = 0; go('drink'); } }
 }
 function wake() { if (!['sleep', 'settle', 'bed'].includes(C.stage)) return false; C.stage = me.lie > .3 ? 'wake' : 'out'; act.step = 0; C.t = 0; say(''); return true; }
-function climb(dt) {
+function toBed() { if (C.stage === 'bed') return; C.stage = 'bed'; act.step = 0; C.t = 0; say(''); }
+function again() { if (C.stage !== 'rest') return false; C.stage = 'base'; act.step = 0; C.t = 0; say(''); return true; }
+/* waking up properly: S.bow is chest down and rump up, S.back leans forward onto the front paws, S.legs trail out behind one after the other, then a shake */
+const S = { bow: 0, back: 0, legs: [0, 0], shake: 0, yawn: 0, shut: 0, on: 0, ph: 0 };
+function relax(dt) { if (C.stage === 'stretch' && act.name === 'sleep') return; for (const k of ['bow', 'back', 'shake', 'yawn', 'shut']) { S[k] = ease(S[k], 0, 9, dt); if (S[k] < .002) S[k] = 0; } S.legs = S.legs.map(v => v < .002 ? 0 : ease(v, 0, 9, dt)); }
+const swell = (t, a, b, c, d) => smooth5((t - a)/(b - a))*(1 - smooth5((t - c)/(d - c)));
+function stretching(t, dt) {
+  const quiver = Math.sin(t*19)*.012;
+  S.bow = swell(t, .15, 1.15, 2.75, 3.45)*(1 + quiver + .05*Math.sin((t - 1.1)*2.4)); S.yawn = swell(t, .95, 1.55, 2.25, 2.75); S.shut = swell(t, .85, 1.35, 2.45, 2.9);
+  S.back = swell(t, 3.15, 3.8, 6.0, 6.55); S.legs[0] = swell(t, 3.6, 4.15, 4.55, 4.95)*(1 + quiver*2); S.legs[1] = swell(t, 4.85, 5.4, 5.8, 6.2)*(1 + quiver*2);
+  S.shake = swell(t, 6.65, 6.85, 7.35, 7.95); S.ph += dt*lerp(20, 31, S.shake); wantChomp = .80*S.yawn;
+}
+/* the paws keep their place on the floor while the trunk stretches over them; hip and knee bend by whatever that takes */
+function limber() {
+  if (!S.on) return;
+  legs.forEach((L, i) => {
+    const out = L.hind ? S.legs[i - 2] : 0, ang = out*1.45, y = L.ankle.y + out*.17, z = L.ankle.z + (L.hind ? -.36*out : .27*S.bow), py = y - L.root.position.y, pz = z - L.root.position.z;
+    const ay = L.knee.y - L.pivot.y, az = L.knee.z - L.pivot.z, by = L.ankle.y - L.knee.y, bz = L.ankle.z - L.knee.z, l1 = Math.hypot(ay, az), l2 = Math.hypot(by, bz), d = clamp(Math.hypot(py, pz), .12, (l1 + l2)*.9995), aim = Math.atan2(-pz, -py);
+    const hip = aim - Math.acos(clamp((l1*l1 + d*d - l2*l2)/(2*l1*d), -1, 1)) - Math.atan2(-az, -ay), low = aim + Math.acos(clamp((l2*l2 + d*d - l1*l1)/(2*l2*d), -1, 1)) - Math.atan2(-bz, -by);
+    L.rx = lerp(L.rx, hip, S.on); L.bendA = lerp(L.bendA, low - hip, S.on); L.bendB = lerp(L.bendB, ang - low, S.on);
+    L.root.rotation.x = L.rx; L.kneeN.rotation.x = L.bendA; L.foot.rotation.x = L.bendB;
+    for (const m of L.furs) { const u = m.material.uniforms; u.uBendA.value.z = L.bendA; u.uBendB.value.z = L.bendB; }
+  });
+}
+function sleep(dt) {
   C.t += dt; const t = C.t, go = s => { C.stage = s; C.t = 0; act.step = 0; }, you = controls.getAzimuthalAngle(), face = (h, k = 6) => { const e = wrap(h - me.h); me.wantTurn = clamp(e*k, -5, 5); return Math.abs(e); };
   const gazeAt = (yaw, pitch) => { me.gaze = 1; me.gazeX = clamp(wrap(yaw - me.h), -.9, .9); me.gazeY = pitch; };
   me.wantUp = 1; const inDoor = Math.hypot(me.x - C.home.x, me.z - C.home.z);
@@ -2360,9 +2397,25 @@ function climb(dt) {
   } else if (C.stage === 'sleep') { me.wantLie = me.wantSleep = 1; gazeAt(C.out + .2, -.1);
   } else if (C.stage === 'wake') {                                       // opens its eyes, looks up at you, gets to its feet
     me.wantLie = t < 1.0 ? 1 : 0; gazeAt(you, .25); if (t > .55 && t - dt <= .55) heart(); if (t > 1.7) go('out');
-  } else if (C.stage === 'out') { me.wantDip = ss(2.0, 1.5, inDoor)*.34; if (head4(C.door.x, C.door.z, 2.2, .04) < .25) go('base');
-  } else if (C.stage === 'base') {
-    if (act.step === 0) { if (head4(C.base.x, C.base.z, 2.6, .04) < .10) act.step = 1; } else if (face(C.up) < .06) { C.n = 0; go('ready'); }
+  } else if (C.stage === 'out') { me.wantDip = ss(2.0, 1.5, inDoor)*.34; if (head4(C.door.x, C.door.z, 2.2, .04) < .25) go('spot');
+  } else if (C.stage === 'spot') { if (act.step === 0) { if (head4(C.spot.x, C.spot.z, 1.9, .04) < .10) act.step = 1; } else if (face(you + 1.05) < .05) go('stretch');
+  } else if (C.stage === 'stretch') { me.gaze = 1; me.gazeX = S.back*Math.min(.45, wrap(you - me.h)*-.4); me.gazeY = .62*S.bow + .12*S.back; face(you + 1.05, 2); stretching(t, dt); if (t > 8.05) { go('awake'); joy = Math.max(joy, 2.6); patAge = 0; for (let i = 0; i < 4; i++) setTimeout(heart, 300 + i*170); }
+  } else if (C.stage === 'awake') { if (t > .1 && !act.step && face(you + .25) < .08) act.step = 1; if (act.step) me.wantUp = 0; gazeAt(you, .04); if (t > 2.5 && t - dt <= 2.5) say('Tap the home when it is time to sleep'); }
+}
+/* the way to a spot that does not lead through one of the steps */
+const via = V();
+function around(goal) {
+  const gx = goal.x - me.x, gz = goal.z - me.z, L = Math.hypot(gx, gz) || 1e-3, ux = gx/L, uz = gz/L, R = 1.02; let first = 1e9, out = goal;
+  for (const p of C.tops) { const x = p.x - me.x, z = p.z - me.z, along = x*ux + z*uz, off = x*uz - z*ux; if (along < .05 || along > L || Math.abs(off) > R - .04 || along > first) continue;      // off: how far to the side of the way it stands
+    first = along; const k = off > 0 ? off - R - .12 : off + R + .12; via.set(me.x + ux*along + uz*k, 0, me.z + uz*along - ux*k); out = via; }
+  return out;
+}
+function climb(dt) {
+  C.t += dt; const t = C.t, go = s => { C.stage = s; C.t = 0; act.step = 0; }, you = controls.getAzimuthalAngle(), face = (h, k = 6) => { const e = wrap(h - me.h); me.wantTurn = clamp(e*k, -5, 5); return Math.abs(e); };
+  const gazeAt = (yaw, pitch) => { me.gaze = 1; me.gazeX = clamp(wrap(yaw - me.h), -.9, .9); me.gazeY = pitch; };
+  me.wantUp = 1;
+  if (C.stage === 'base') {
+    if (act.step === 0) { const p = around(C.base); if (head4(p.x, p.z, 2.6, .04) < .10 && p === C.base) act.step = 1; } else if (face(C.up) < .06) { C.n = 0; go('ready'); }
   } else if (C.stage === 'ready') {                                      // looks up at the next step, gathers itself, and jumps
     face(C.up); gazeAt(C.up, C.n ? .22 : .32);
     if (t > (C.n ? .07 : .30)) { leapTo(C.tops[C.n], .32); go('air'); }
@@ -2371,14 +2424,14 @@ function climb(dt) {
   } else if (C.stage === 'top') {                                        // made it: turns round and sits up there, very pleased
     if (t < 2.0) { if (t > .3 && !act.step && face(you) < .08) act.step = 1; if (act.step) { me.wantUp = 0; } gazeAt(you, .05); }
     else { const h = Math.atan2(C.land.x - me.x, C.land.z - me.z), e = me.up > .9 ? face(h) : 9; gazeAt(h, -.45); if (e < .07 || act.step === 2) { if (act.step !== 2) { act.step = 2; C.t = 2.0; } if (C.t > 2.35) { leapTo(C.land, .30); go('air'); } } }
-  } else if (C.stage === 'rest') { if (t > .35 && !act.step && face(you) < .08) act.step = 1; if (act.step) me.wantUp = 0; gazeAt(you, .05); if (t > 4.6) { go('bed'); } }
+  } else if (C.stage === 'rest') { if (t > .35 && !act.step && face(you) < .08) act.step = 1; if (act.step) me.wantUp = 0; gazeAt(you, .05); if (t > 2.6 && t - dt <= 2.6) say('Tap the steps to climb again'); }
 }
 /* the camera gives it room to run, and keeps whatever angle you turned it to */
 const sph3 = new THREE.Spherical();
 function follow(dt) {
-  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 2.35 + 1.2*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'climb' ? (climbZoom() - 1)/.62 : act.name === 'food' ? (mealZoom() - 1)/.62 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
-  const zoom = ease(cam.zoom, 1 + .62*roam, 2.2, dt), lift = ease(cam.lift, act.name === 'climb' ? .16 : act.name === 'food' ? .12 : .17*roam, 2.2, dt), far = Math.min(1, roam*1.2);
-  const on = act.name === 'climb', y = ease(cam.y, on ? .66 : act.name === 'food' ? -.09 : 0, 2.2, dt);
+  const roam = act.name === 'ball' ? 1 : act.name === 'foot' ? 2.35 + 1.2*ss(1.3, .8, camera.aspect) : act.name === 'run' ? .85 : act.name === 'climb' || act.name === 'sleep' ? (climbZoom() - 1)/.62 : act.name === 'food' ? (mealZoom() - 1)/.62 : act.name === 'round' ? .3 : act.name === 'home' ? cam.zoom > 1.2 ? .6 : .1 : 0;
+  const zoom = ease(cam.zoom, 1 + .62*roam, 2.2, dt), lift = ease(cam.lift, act.name === 'climb' || act.name === 'sleep' ? .16 : act.name === 'food' ? .12 : .17*roam, 2.2, dt), far = Math.min(1, roam*1.2);
+  const on = act.name === 'climb' || act.name === 'sleep', y = ease(cam.y, on ? (C.kind === 'sleep' ? .42 : .60) : act.name === 'food' ? -.09 : 0, 2.2, dt);
   const x = ease(cam.x, on ? C.look.x : act.name === 'food' ? E.look.x : me.x*.45*far + GOAL.x*.45*GOAL.pop, 2.5, dt), z = ease(cam.z, on ? C.look.z : act.name === 'food' ? E.look.z : me.z*.45*far + GOAL.z*.45*GOAL.pop, 2.5, dt);
   tmp.copy(camera.position).sub(controls.target); sph3.setFromVector3(tmp); sph3.radius *= zoom/cam.zoom; sph3.phi = clamp(sph3.phi - (lift - cam.lift), .75, 1.53);
   controls.target.x += x - cam.x; controls.target.z += z - cam.z; controls.target.y += y - cam.y; camera.position.copy(controls.target).add(tmp.setFromSpherical(sph3));
@@ -2388,7 +2441,7 @@ function follow(dt) {
 function tick(dt) {
   now += dt; shared.uTime.value = now; patAge += dt;
   joy = Math.max(0, joy - dt); hop += dt;
-  think(dt); flying(dt); popClimb(dt); snore(); serve(dt);
+  think(dt); relax(dt); S.on = ss(0, .12, Math.max(S.bow, S.back)); flying(dt); popClimb(dt); snore(); serve(dt);
 
   // legs under it first, then off it goes
   me.up = clamp(me.up + clamp((me.wantUp ? 1.02 : -.02) - me.up, -dt*2.6, dt*3.6));
@@ -2422,16 +2475,16 @@ function tick(dt) {
   const breath = lerp(Math.sin(now*3.2)*.008, Math.sin(now*1.9)*.020, me.asleep);
   pup.position.set(me.x, y, me.z); pup.rotation.set(0, me.h, 0, 'YXZ');
 
-  const proud = act.name === 'climb' && (C.stage === 'top' || C.stage === 'rest' || C.stage === 'wake');
+  const proud = act.name === 'climb' && (C.stage === 'top' || C.stage === 'rest') || act.name === 'sleep' && C.stage === 'wake';
   const thrill = joy > 0 && !lie || proud || act.name === 'round' || act.name === 'hi' ? 1 : 0;
-  excite += (Math.max(thrill, act.name === 'run' || act.name === 'climb' && !me.wantLie ? .45 : 0) - excite)*(1 - Math.exp(-dt*(thrill ? 10 : .55)));       // the joy takes its time to fade
+  excite += (Math.max(thrill, act.name === 'run' || act.name === 'climb' ? .45 : act.name === 'sleep' && !me.wantLie ? (C.stage === 'stretch' ? .16 : .40) : 0) - excite)*(1 - Math.exp(-dt*(thrill ? 10 : .55)));       // the joy takes its time to fade
 
   // trunk: pitches with the gallop, bows to reach the floor, sits up on its haunches to wave; the tail wags on its own
   const pitch = (Math.sin(g1 + 1.1)*.12*gallop*stride + me.dip*.36 + clamp(me.wantV - me.v, -2, 2)*-.03*up);
   bodyG.scale.set(1 - sq*.6 + breath, 1 + sq + breath*.6, 1 - sq*.6 + breath); legsG.scale.copy(bodyG.scale); if (jump) bodyG.scale.z *= pose[6];
   const kick = F.kick < .62 ? ss(0, .1, F.kick)*ss(.62, .36, F.kick) : 0;
-  bodyG.rotation.set(pitch - me.rear*.50 - me.sky*.13 - kick*.12, Math.sin(now*6)*.035*jig*amp, -me.turn*speed*.012);
-  bodyG.position.set(0, 0, 0); tmp.set(0, lerp(.55, .30, me.rear), -.42); tmp2.copy(tmp).applyEuler(bodyG.rotation).sub(tmp); bodyG.position.copy(tmp2).negate(); bodyG.position.y -= lie*LOWER; bodyG.updateMatrix();
+  bodyG.rotation.set(pitch - me.rear*.50 - me.sky*.13 - kick*.12 + S.bow*.52 - S.back*.07, Math.sin(now*6)*.035*jig*amp, -me.turn*speed*.012 + S.shake*Math.sin(S.ph)*.17);
+  bodyG.position.set(0, 0, 0); tmp.set(0, lerp(.55, .30, me.rear), -.42); tmp2.copy(tmp).applyEuler(bodyG.rotation).sub(tmp); bodyG.position.copy(tmp2).negate(); bodyG.position.y -= lie*LOWER; bodyG.position.y += S.bow*.03 - S.back*.03; bodyG.position.z += S.back*.17 - S.bow*.07; bodyG.updateMatrix();
   for (const m of [torso, ...legs.flatMap(L => L.furs)]) { const u = m.material.uniforms; u.uMorph.value = m === torso ? up : m.userData.leg.morph; }
   torso.material.uniforms.uCurl.value = me.curl;
   collar.position.lerpVectors(COLLAR[0], COLLAR[1], up); collar.rotation.x = lerp(.35, .52, up) + me.rear*.10;
@@ -2472,7 +2525,7 @@ function tick(dt) {
     } else { L.dx = 0; if (!lie || !front) L.dz = 0; }
     // the hip or shoulder rides on the trunk, the paw stays on the floor
     tmp.copy(p).applyMatrix4(bodyG.matrix); const zc = Math.min(p.z + .05, 0), side = me.curl*zc*zc;
-    L.root.position.set(lerp(p.x, tmp.x, up) + side + L.dx, lerp(p.y, tmp.y, front ? me.rear : 0) + L.dy, lerp(p.z, tmp.z, Math.max(up, front ? me.rear : 0)) + L.dz); L.root.rotation.set(L.rx, L.hind ? -Math.atan(2*me.curl*-zc) : 0, L.rz);
+    L.root.position.set(lerp(p.x, tmp.x, up) + side + L.dx, lerp(p.y, tmp.y, Math.max(S.on, front ? me.rear : 0)) + L.dy, lerp(p.z, tmp.z, Math.max(up, front ? me.rear : 0)) + L.dz); L.root.rotation.set(L.rx, L.hind ? -Math.atan(2*me.curl*-zc) : 0, L.rz);
     if (i === 0) {                                               // where the shoulder is, and which way it reaches, as the trunk sees it
       const u = torso.material.uniforms, dir = u.uReach.value.set(0, -1, 0).applyEuler(L.root.rotation).applyQuaternion(tq.setFromEuler(bodyG.rotation).invert());
       tmp2.copy(L.root.position).applyMatrix4(tm.copy(bodyG.matrix).invert()).addScaledVector(dir, .10); tmp2.y -= .03;
@@ -2483,7 +2536,7 @@ function tick(dt) {
     for (const q of L.extras) q.m.position.lerpVectors(q.a, q.b, L.morph);
     occ[3 + i].p.lerpVectors(L.sit, L.up, L.morph).sub(p); occ[3 + i].r = L.hind ? lerp(.27, .15, L.morph) : .13;
   });
-  plant();
+  plant(); limber();
   occ[1].p.set(0, lerp(.72, .66, up), lerp(.1, .06, up)); occ[2].p.set(0, lerp(.42, .66, up), lerp(-.36, -.40, up)); occ[1].r = lerp(.36, .32, up); occ[2].r = lerp(.4, .30, up);
 
   // head: turned to you, to the ball, or where it is going
@@ -2497,6 +2550,7 @@ function tick(dt) {
   const tilt = (.09 + Math.sin(now*.8)*.035*amp)*(1 - busy)*(1 - me.gaze*.4) + (happy + jig*.6)*Math.sin(now*7)*.05*amp + wave*.06;
   neck.rotation.order = 'YXZ'; const doze = me.asleep;
   neck.rotation.set(lerp(lerp(lerp(nod, SKY, me.sky), lerp(.78, 1.12, E.nose), me.dip), .30 + Math.sin(now*1.9)*.012, doze) - Math.sin(g1 + .6)*.05*stride - pitch*.4*(1 - me.dip) + (jump ? jump.th*.62 : 0), (facing + look.x*.3*(1 - busy)*(1 - me.gaze)*(1 - me.face))*(1 - me.dip*.6)*(1 - doze*.3), (tilt - look.x*.06*(1 - me.gaze)*(1 - me.face))*(1 - me.dip) + doze*.10);
+  if (S.shake) neck.rotation.z -= S.shake*Math.sin(S.ph - .9)*.24;
   restOnBowl(dt);
   // the neck and the collar follow the head's nod and tilt; its turn to the side slides over them
   const tuck = ss(lerp(.04, -.34, up), lerp(.46, .26, up), -neck.rotation.x);                         // how far the chin is lifted off the throat, whatever lifted it
@@ -2508,7 +2562,7 @@ function tick(dt) {
   collar.rotation.set(lerp(.35, .52, up), 0, 0); tq.setFromRotationMatrix(tm.extractRotation(nm)); collar.quaternion.premultiply(neckTwist.identity().slerp(tq, .5));
 
   // spring-driven ears and trailing fur
-  const spin = wrap(neck.rotation.y + me.h - py), vyaw = clamp(spin/dt, -9, 9), vup = clamp((y - pr)/dt, -4, 4); py = neck.rotation.y + me.h; pr = y;
+  const spin = wrap(neck.rotation.y + me.h - py), vyaw = clamp(spin/dt + S.shake*Math.cos(S.ph - .5)*13, -13, 13), vup = clamp((y - pr)/dt, -4, 4); py = neck.rotation.y + me.h; pr = y;
   for (const e of ears) {
     const rest = .26 - E.shown*.13 + happy*.12 + clamp(-vup*.22, -.3, .55) + busy*.12;
     e.v += ((rest - e.a)*130 - e.v*11)*dt - e.s*vyaw*dt*2; e.a += e.v*dt;
@@ -2537,8 +2591,8 @@ function tick(dt) {
   else puff = Math.max(0, puff - dt);
   if (carry) { burst = true; burstT = 1.3; }                   // out of breath once the ball is dropped
   else if (bursts && (burstT -= dt) < 0) { burst = !burst && puff > 1; burstT = burst ? 1.1 + Math.random()*1.5 : .7 + Math.random()*1.1; }
-  const panting = bursts ? +(burst && puff > 0) : ss(0, .55, puff/PUFF), effort = bursts ? .9 : puff/PUFF, wide = carry ? .74 : act.name === 'food' ? E.gape : panting;
-  gape += (wide - gape)*(1 - Math.exp(-dt*(act.name === 'food' ? 16 : wide > gape ? 10 : bursts ? 9 : 3)));
+  const panting = bursts ? +(burst && puff > 0) : ss(0, .55, puff/PUFF), effort = bursts ? .9 : puff/PUFF, wide = carry ? .74 : S.yawn > .01 ? S.yawn : act.name === 'food' ? E.gape : panting;
+  gape += (wide - gape)*(1 - Math.exp(-dt*(act.name === 'food' || S.yawn > .01 ? 16 : wide > gape ? 10 : bursts ? 9 : 3)));
   pantPhase += dt*lerp(4, 12, effort);
   chomp = ease(chomp, wantChomp, wantChomp > chomp ? 16 : 24, dt); clench = ease(clench, carry ? 1 : 0, 22, dt); if (clench < .02) clench = 0; /*bite*/ gape = Math.max(gape, ss(0, .5, chomp));
   const pant = carry ? 0 : (Math.sin(pantPhase)*.5 + .5)*gape*amp*(1 - chomp);
@@ -2564,7 +2618,7 @@ function tick(dt) {
   // eyes
   blink -= dt; if (blink < -.16) blink = Math.random() < .2 ? .12 : 1.8 + Math.random()*3;
   const lid = blink < 0 ? Math.abs(blink + .08)/.08 : 1;
-  eyeU.uLid.value = Math.max(.02, lid*(1 - happy*.97)*(1 - me.asleep)); eyeU.uGlad.value = happy; eyeU.uSad.value = E.shown;
+  eyeU.uLid.value = Math.max(.02, lid*(1 - happy*.97)*(1 - me.asleep)*(1 - S.shut*.98)); eyeU.uGlad.value = happy; eyeU.uSad.value = E.shown;
   eyeU.uLook.value.set(me.gaze ? 0 : look.x*.8*(1 - busy)*(1 - me.face), me.gaze ? clamp(me.gazeY*.5, -.6, .6) : look.y*.7*(1 - busy)*(1 - me.face));
 
   tu.uSwing.value.set(-Math.cos(tailPhase)*lerp(.05, .4, excite)*amp, 0, 0); // hair drags behind the swing
@@ -2586,7 +2640,7 @@ function tick(dt) {
 const LOWER = .36, HEADLOW = .16;                              // how far the trunk and the head sink when it lies down
 const torso = bodyG.children[0], tq = new THREE.Quaternion(), tm = new THREE.Matrix4(); for (const L of legs) for (const m of L.furs) m.userData.leg = L;
 // it all begins at home, fast asleep
-controls.update(); placeClimb(); Object.assign(me, { x: C.home.x, z: C.home.z, h: C.out, up: 1, lie: 1, asleep: 1 }); C.pop = .99; C.stage = 'sleep'; begin('climb'); show('climb'); follow(99); controls.update();
+controls.update(); placeHome(); Object.assign(me, { x: C.home.x, z: C.home.z, h: C.out, up: 1, lie: 1, asleep: 1 }); C.pops[0] = .99; C.stage = 'sleep'; begin('sleep'); show('sleep'); follow(99); controls.update();
 { // everything that shows up later is drawn once now, out of sight, so nothing stalls in the middle of a jump
   const was = []; scene.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
   tick(1/60); scene.traverse(o => { o.visible = true; }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
