@@ -812,12 +812,12 @@ const ears = [-1, 1].map(s => {
 });
 
 /* ---- eyes: big, glossy, stylised ---- */
-const eyeU = { uLook: { value: new THREE.Vector2() }, uLid: { value: 1 }, uGlad: { value: 0 }, uSad: { value: 0 }, uL: shared.uL, uE: { value: EYE_R } };
+const eyeU = { uLook: { value: new THREE.Vector2() }, uLid: { value: 1 }, uGlad: { value: 0 }, uL: shared.uL, uE: { value: EYE_R } };
 const eyeMat = s => new THREE.ShaderMaterial({
   uniforms: { ...eyeU, uSide: { value: s } },
   vertexShader: `varying vec3 vP,vN,vV; void main(){ vP=position; vec4 w=modelMatrix*vec4(position,1.);
     vN=normalize(mat3(modelMatrix)*normal); vV=cameraPosition-w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `varying vec3 vP,vN,vV; uniform vec2 uLook; uniform vec3 uL; uniform float uE, uSide, uLid, uGlad, uSad;
+  fragmentShader: `varying vec3 vP,vN,vV; uniform vec2 uLook; uniform vec3 uL; uniform float uE, uSide, uLid, uGlad;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float glow(vec3 R, vec3 C, float a, float b){ return smoothstep(b, a, acos(clamp(dot(R,C),-1.,1.))); }
@@ -829,19 +829,19 @@ const eyeMat = s => new THREE.ShaderMaterial({
       // the opening between the lids: rounded, a little longer toward the inner corner
       float x = q.x*uSide, ax = abs(x + .03)/(x < 0. ? 1.03 : .97), hx = max(0., 1.-pow(ax, 2.15));
       float mid = mix(-.52, .20, uGlad)*hx - .10*uGlad;
-      float top = mix(mid, .96*pow(hx,.50)*(1. - uSad*.52*smoothstep(-.75,.75,x)), uLid), bot = mix(mid, -.92*pow(hx,.52), uLid);
+      float top = mix(mid, 1.0*pow(hx,.47), uLid), bot = mix(mid, -.96*pow(hx,.49), uLid);
       float d = min(top - q.y, q.y - bot), w = fwidth(d) + .004;
-      vec2 k = q - uLook*.15; float r = length(k), an = atan(k.y,k.x);
+      vec2 k = q - uLook*.11; float r = length(k), an = atan(k.y,k.x);
 
       // eyeball: deep brown iris round a wide pupil
       float fib = n2(vec2(an*14., r*3.))*.55 + n2(vec2(an*34., r*5.+7.))*.45;
       float caust = smoothstep(-.35,.95, dot(normalize(k+1e-4), normalize(vec2(-uL.x,-.95))))*smoothstep(.15,.62,r);
-      vec3 iris = mix(vec3(.018,.0060,.0025), vec3(.070,.025,.0085), fib*.75)*(.45 + 2.0*caust);
+      vec3 iris = mix(vec3(.018,.0060,.0025), vec3(.070,.025,.0085), fib*.75)*(1.15 + 1.35*caust);
       iris *= 1.-.9*smoothstep(.66,.90,r);
       vec3 c = mix(vec3(.0025,.002,.002), iris, smoothstep(.50,.66,r));
-      vec3 white = vec3(.20,.135,.10)*(.75+.25*n2(q*9.));
+      vec3 white = vec3(.045,.024,.014)*(.75+.25*n2(q*9.));
       c = mix(c, white, smoothstep(.90,1.0,r));
-      c *= mix(mix(.30,.62,uLid),1.,smoothstep(0.,mix(.42,.14,uLid),top - q.y))*mix(.55,1.,smoothstep(0.,.2,q.y - bot));      // shadow of the lids
+      c *= mix(mix(.30,.90,uLid),1.,smoothstep(0.,mix(.42,.08,uLid),top - q.y))*mix(.55,1.,smoothstep(0.,.2,q.y - bot));      // shadow of the lids
 
       // cornea
       vec3 Rf = reflect(-E, N); float fr = .03 + .32*pow(1.-clamp(dot(N,E),0.,1.),4.);
@@ -1299,8 +1299,8 @@ function growHair(m, perArea, fall = .22) {
   const A = (k, d) => h.setAttribute(k, new THREE.InstancedBufferAttribute(d, 4));
   A('iRoot', root); A('iNor', nor); A('iComb', cmb); A('iMask', msk); A('iBig', cl); A('iSmall', cs); h.instanceCount = count;
   if (P2) { A('iRoot2', root2); for (const [k, d] of [['iNor2', nor2], ['iComb2', cmb2]]) h.setAttribute(k, new THREE.InstancedBufferAttribute(d, 3)); }
-  const mesh = new THREE.Mesh(h, new THREE.ShaderMaterial({ alphaToCoverage: true, side: THREE.DoubleSide, uniforms: { ...m.material.uniforms, uFall: { value: fall }, uPx: PX, uLid: eyeU.uLid, uGlad: eyeU.uGlad, uSad: eyeU.uSad, uEye: { value: m.userData.lid || 0 }, uEyeS: { value: m.userData.side || 1 } },
-    vertexShader: `uniform float uFall, uPx, uLid, uGlad, uSad, uEye, uEyeS; attribute vec4 iRoot, iNor, iComb, iMask, iBig, iSmall, iRoot2; attribute vec3 iNor2, iComb2; uniform vec2 uWag; uniform vec3 uSwing; uniform float uTime;
+  const mesh = new THREE.Mesh(h, new THREE.ShaderMaterial({ alphaToCoverage: true, side: THREE.DoubleSide, uniforms: { ...m.material.uniforms, uFall: { value: fall }, uPx: PX, uLid: eyeU.uLid, uGlad: eyeU.uGlad, uEye: { value: m.userData.lid || 0 } },
+    vertexShader: `uniform float uFall, uPx, uLid, uGlad, uEye; attribute vec4 iRoot, iNor, iComb, iMask, iBig, iSmall, iRoot2; attribute vec3 iNor2, iComb2; uniform vec2 uWag; uniform vec3 uSwing; uniform float uTime;
       varying float vT, vA; varying vec3 vN, vTan, vV; varying vec4 vM; varying vec2 vO; varying vec3 vS; ${OCC} ${POSE} ${HOLE} ${BOWLS}
       vec4 R0; vec3 N0, C0, NB;
       vec3 J, K, cb; float len;
@@ -1326,7 +1326,7 @@ function growHair(m, perArea, fall = .22) {
         cb = C0;
         if(uEye > 0.){                                                            // lid hair: follows the lids, gone where the eye is open
           vec2 q = iRoot.xy/uEye; float hx = max(0., 1.-pow(abs(q.x), 2.15)), mid = mix(-.52,.20,uGlad)*hx - .10*uGlad;
-          float top = mix(mid, .96*pow(hx,.50)*(1. - uSad*.52*smoothstep(-.75,.75,q.x*uEyeS)), uLid), bot = mix(mid, -.92*pow(hx,.52), uLid), up = q.y > (top+bot)*.5 ? 1. : -1.;
+          float top = mix(mid, 1.0*pow(hx,.47), uLid), bot = mix(mid, -.96*pow(hx,.49), uLid), up = q.y > (top+bot)*.5 ? 1. : -1.;
           float off = up > 0. ? q.y - top : bot - q.y;
           len *= smoothstep(.09,.22,off); cb = vec3(q.x*.7, up*.75, 0.);
         }
@@ -1373,7 +1373,7 @@ for (const g of eyes) {
   const R = EYE_R*1.3, cap = new THREE.SphereGeometry(R, 40, 16, 0, Math.PI*2, 0, .93); cap.rotateX(Math.PI/2);
   const n = cap.attributes.position.count, A = (k, v) => cap.setAttribute(k, new THREE.Float32BufferAttribute(Array.from({ length: n }, () => v).flat(), v.length));
   cap.translate(0, 0, EYE_R*.33 - R); A('aComb', [0, 0, 0]); A('aMask', [1, .17, 0]); A('aLen', [.040]);
-  const lids = new THREE.Mesh(cap, faceFur.material); lids.userData.lid = EYE_R; lids.userData.side = Math.sign(g.position.x); g.add(lids); growHair(lids, 60000, .05); g.remove(lids);
+  const lids = new THREE.Mesh(cap, faceFur.material); lids.userData.lid = EYE_R; g.add(lids); growHair(lids, 60000, .05); g.remove(lids);
 }
 
 /* ----------------------------------------------------------------- hearts */
@@ -1611,7 +1611,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 /* --------------------------------------------------------------- animation */
-let excite = 0, facing = -.5, nod = 0, blink = 2.2, tailPhase = 0, swingX = 0, swingY = 0, vx = 0, vy = 0, py = 0, pr = 0, slow = 0, happy = 0, sparkle = 0;
+let excite = 0, facing = -.5, nod = 0, blink = 2.2, tailPhase = 0, swingX = 0, swingY = 0, vx = 0, vy = 0, py = 0, pr = 0, slow = 0, happy = 0, shutter = 1, sparkle = 0;
 const amp = calm ? .25 : 1;
 const PUFF = 9, SHUT = -.5, LIFT = .034;                       // seconds of panting after the fun; closed jaw pose
 let puff = 0, gape = 0, pantPhase = 0;
@@ -2653,7 +2653,9 @@ function tick(dt) {
   // eyes
   blink -= dt; if (blink < -.16) blink = Math.random() < .2 ? .12 : 1.8 + Math.random()*3;
   const lid = blink < 0 ? Math.abs(blink + .08)/.08 : 1;
-  eyeU.uLid.value = Math.max(.02, lid*(1 - happy*.97)*(1 - me.asleep)*(1 - S.shut*.98)); eyeU.uGlad.value = happy; eyeU.uSad.value = Math.max(E.shown, .75*ss(0, .2, S.shut));      // heavy lids look sleepy, not cross
+  // the lids are either right up or right down: they never hang half way over the eye
+  shutter = clamp(shutter + (Math.max(happy, me.asleep, S.shut) > .5 ? dt : -dt)/.13);
+  eyeU.uLid.value = Math.max(.02, lid*(1 - smooth5(shutter)*.98)); eyeU.uGlad.value = happy;
   eyeU.uLook.value.set(me.gaze ? 0 : look.x*.8*(1 - busy)*(1 - me.face), me.gaze ? clamp(me.gazeY*.5, -.6, .6) : look.y*.7*(1 - busy)*(1 - me.face));
 
   tu.uSwing.value.set(-Math.cos(tailPhase)*lerp(.05, .4, excite)*amp, 0, 0); // hair drags behind the swing
