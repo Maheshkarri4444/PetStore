@@ -126,11 +126,12 @@ export function steps(to, turn) {
 }
 
 /* ------------------------------------------------------------------ food and water */
-export const BOWL = { rim: .22, low: .065, r0: .285, r1: .352, water: .168, in: .366, out: .392, foot: .458 }, APART = .62, KR = .040;
+export const BOWL = { rim: .22, low: .065, r0: .285, r1: .352, water: .168, in: .366, out: .392, foot: .458 }, FOOD = { x: .08, z: -.30 }, WATER = { x: .78, z: .40 }, PACKET = { x: -.85, z: -.80, h: 1.06*1.22, w: .66*1.22 }, KR = .040;
 const START = 1.05, POUR = 1.7, END = START + POUR + .1;          // when the food starts to fall, for how long, and when the packet goes back
 export function bowls(to) {
   const foodBowl = new THREE.Group(), waterBowl = new THREE.Group(), shade = m => { m.castShadow = m.receiveShadow = true; return m; };
-  foodBowl.position.x = -APART; waterBowl.position.x = APART; to.add(foodBowl, waterBowl); for (const g of [foodBowl, waterBowl]) touch(g, .92, .92, .5, true);
+  foodBowl.position.set(FOOD.x, 0, FOOD.z); waterBowl.position.set(WATER.x, 0, WATER.z);          // the row stands at an angle: the pet comes from its open end, and is seen from the side at both bowls
+  to.add(foodBowl, waterBowl); for (const g of [foodBowl, waterBowl]) touch(g, .92, .92, .5, true);
   const icons = (base, draw) => {                                 // a band of little pictures round the outside
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 192; const c = cv.getContext('2d'); c.fillStyle = base; c.fillRect(0, 0, 2048, 192); c.fillStyle = '#fffaf0';
     for (let i = 0; i < 8; i++) { c.save(); c.translate(128 + i*256, 100); draw(c); c.restore(); }
@@ -160,7 +161,7 @@ export function bowls(to) {
         #include <colorspace_fragment>
       }` }));
   water.rotation.x = -Math.PI/2; water.position.y = BOWL.water; water.renderOrder = 2; waterBowl.add(water);
-  const pack = new THREE.Group(), PACK = { w: .66, h: 1.06 }; pack.scale.setScalar(1.22); to.add(pack); const packShade = touch(to, .76, .37, .55); packShade.position.x = -.02; packShade.position.z = -.76;
+  const pack = new THREE.Group(), PACK = { w: .66, h: 1.06 }; pack.scale.setScalar(1.22); to.add(pack); const packShade = touch(to, .76, .37, .55); packShade.position.x = PACKET.x; packShade.position.z = PACKET.z;
   {
   // the packet: soft foil sides, a printed front, open at the top
   const W = 2048, cv = document.createElement('canvas'); cv.width = W; cv.height = W; const c = cv.getContext('2d'), ui = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
@@ -214,10 +215,11 @@ export function bowls(to) {
     } for (const m of many) m.instanceMatrix.needsUpdate = true; };
     const smooth = (a, b, x) => ss(a, b, x), pose = t => {           // up, over the bowl, tipped, shaken, and back to its place
       const up = smooth(0, .75, t)*(1 - smooth(END, END + .9, t)), tip = smooth(.45, START, t)*(1 - smooth(END - .15, END + .55, t)), busy = smooth(START - .1, START + .15, t)*(1 - smooth(END - .4, END - .1, t));
-      pack.position.set(lerp(-.02, .57, up), 1.33*up + Math.sin(t*21)*.022*busy, lerp(-.76, 0, up)); pack.rotation.set(0, .16*(1 - up), 2.05*tip + Math.sin(t*17)*.05*busy); packShade.material.opacity = .55*(1 - up*.85);
+      pack.position.set(lerp(PACKET.x, FOOD.x - 1.19, up), 1.33*up + Math.sin(t*21)*.022*busy, lerp(PACKET.z, FOOD.z, up)); pack.rotation.set(0, .30*(1 - up), -2.05*tip + Math.sin(t*17)*.05*busy); packShade.material.opacity = .55*(1 - up*.85);
     };
     /* level: how full the bowl is, from 0 to 1 */
-    const food = { t: 99, level: 1, get busy() { return this.t < END + .95; },
+    const food = { t: 99, level: 1, face(k) { pack.scale.x = 1.22*k; },          // the other way round the print still reads from left to right
+      get busy() { return this.t < END + .95; },
       empty() { this.t = 98; this.level = 0; lay(99, 1); }, eat(k) { this.level = Math.max(0, this.level - k); if (this.level < .02) this.level = 0; lay(99, 1); },
       pour() { if (this.busy) return false; this.t = 0; was0 = this.level || -1; this.level = 1; return true; },
       tick(dt) { if (!this.busy) return false; this.t += dt; pose(this.busy ? this.t : 0); lay(this.busy ? this.t : 99, was0 > 0 ? 1 - smooth(.1, .7, this.t) : 0); return true; } };

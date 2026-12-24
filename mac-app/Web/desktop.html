@@ -104,7 +104,7 @@ function paint() {
   if (!doing('place')) return; } else if (step !== 'rest') return;
   const pet = world.pet, out = pet && !pet.asleep;
   const areas = []; world.things.forEach((t, i) => { const l = t.x - (t !== world.goal ? world.L(t) : t.flip > 0 ? t.solidL : t.r), r = t.x + (t !== world.goal ? world.R(t) : t.flip > 0 ? t.r : t.solidL), [x, top] = world.spot(l, t.top + t.lift), w = (r - l)*k, tall = Math.max(44, y - top); const b = box(frames[i], x - 9, y - tall - 9, w + 18, tall + 16); if (t === world.home && pet) areas.push(b); });
-  { const [x, top] = world.spot(world.bowls.x - .02, world.bowls.top + world.bowls.lift), w = Math.max(34, .86*k); areas.push(box(frames[PACK], x - w/2, top - 2, w, Math.max(34, 1.2*k))); }
+  { const [x, top, wide, tall] = world.packet(), w = Math.max(34, wide + 4); areas.push(box(frames[PACK], x - w/2, top - 2, w, Math.max(34, tall + 4))); }
   world.balls.forEach((b, i) => { const [x, top] = world.spot(b.x, b.y), r = Math.max(18, b.r*k + 6); areas.push(box(frames[N + i], x - r, top - r, r*2, r*2)); });
   frames[PUP].hidden = !out || step !== 'rest'; if (out && step === 'rest') { const m = pet.me, [cx, top] = world.over(...pet.crown), [fx, fy] = world.over(m.x, m.y, m.z), side = Math.abs(Math.sin(m.h))*m.up*.55*k, l = Math.min(cx, fx) - .55*k - side*.4, r = Math.max(cx, fx) + .55*k + side*.4; areas.push(box(frames[PUP], l, top, r - l, Math.max(30, fy - top + 4))); }
   if (step === 'rest') { const s = areas.flat().map(v => Math.round(v/3)*3), key = s.join(), t = performance.now(); if (key !== told && (t - toldAt > 90 || !pet?.lively)) { told = key; toldAt = t; tell('areas', { areas: s }); } }          // the app lets clicks through everywhere else

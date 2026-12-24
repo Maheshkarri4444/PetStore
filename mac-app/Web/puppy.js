@@ -1178,7 +1178,7 @@ const place = () => { for (let i = 0; i < 40; i++) { const x = rand(-yard.half +
 const stay = () => { if (pet.free) perch = yard.clear(me.x) > .5 && Math.abs(me.z) < 1.2 ? { x: me.x, z: .05, face: (me.x > 0 ? -1 : 1)*rand(.08, .40) } : place(); };
 const say = (text, time = 4) => { pet.says = text; pet.saysFor = text ? time : 0; };
 const later = []; const after = (t, f) => later.push([t, f]), love = (n, wait = 0, gap = .13) => { for (let i = 0; i < n; i++) after(wait + i*gap, heart); };
-function begin(name, stage = '') { if (name === 'still' && act.name !== 'still') stay(); act.name = name; act.t = 0; act.step = 0; C.stage = stage || C.stage; C.t = 0; E.on = name === 'dine'; if (E.on) { E.stage = stage; E.t = 0; E.n = 0; E.trim = 0; } if (name === 'foot') { F.stage = 'chase'; F.t = 0; F.air = true; F.out = false; F.to = null; F.laps = 0; F.then = ''; F.wild = F.final = false; } ball.wind = ball.tries = 0; if (name === 'pet') Q.length = 0; if (name !== 'dine' && name !== 'hi') say(''); }
+function begin(name, stage = '') { if (name === 'still' && act.name !== 'still') stay(); act.name = name; act.t = 0; act.step = 0; C.stage = stage || C.stage; C.t = 0; E.on = name === 'dine'; if (E.on) { E.via = false; E.stage = stage; E.t = 0; E.n = 0; E.trim = 0; } if (name === 'foot') { F.stage = 'chase'; F.t = 0; F.air = true; F.out = false; F.to = null; F.laps = 0; F.then = ''; F.wild = F.final = false; } ball.wind = ball.tries = 0; if (name === 'pet') Q.length = 0; if (name !== 'dine' && name !== 'hi') say(''); }
 
 
 const under = new THREE.Vector4(0, 0, 0, 1);                   // soft shade that travels along beneath it
@@ -1329,6 +1329,7 @@ const ease = (a, b, rate, dt) => a + (b - a)*(1 - Math.exp(-dt*rate));
 /* turn and run toward a spot; returns how far it still is */
 function head4(x, z, top, stop = .1) {
   const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - me.h);
+  if (d < .6 && d > Math.max(stop, .02) && Math.abs(e) > 1.1) { me.wantUp = 1; me.wantV = me.wantTurn = 0; shift(x, z, dt0, 1.2); return d; }          // just behind it: a small step back, not a whole turn
   me.wantUp = 1; me.wantTurn = d > .05 ? clamp(e*7, -6.5, 6.5) : 0;
   me.wantV = d <= stop ? 0 : top*clamp(Math.cos(e)*1.4 - .25, .12, 1)*clamp((d - stop)*2.2/Math.max(1, top/2.6) + .12);
   return d;
@@ -1345,6 +1346,9 @@ function walk(x, z, top = 2.6, stop = .06) {
   }
   const d = Math.hypot(x - me.x, z - me.z); return head4(x, z, last && d < 3 ? top : Math.max(top, Math.min(5.6, 1.6 + d*1.1)), last ? stop : -.3) + (last ? 0 : 9);
 }
+/* small steps to any side, without turning */
+const shift = (x, z, dt, v = .9) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz), go = Math.min(d, v*clamp(d*4 + .15)*ss(.4, .9, me.up)*dt); if (d > 1e-4) { me.x += dx/d*go; me.z += dz/d*go; } me.side = go/dt; return d; };
+const settle = (s, top, dt) => { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d > .85) return walk(s.x, s.z, top, .05); if (d > .05) { me.wantUp = 1; shift(s.x, s.z, dt); turnTo(s.face ?? 0); } return d; };
 const turnTo = (h, k = 6) => { const e = wrap(h - me.h); me.wantTurn = clamp(e*k, -5, 5); return Math.abs(e); };
 const gazeAt = (yaw, pitch) => { me.gaze = 1; me.gazeX = clamp(wrap(yaw - me.h), -.95, .95); me.gazeY = pitch; };
 /* up in the air the way a dog does it, over a spot straight ahead */
@@ -1361,7 +1365,7 @@ function think(dt) {
 /* sits where it belongs and does nothing in particular: looks about, now and then at you */
 function still(dt) {
   const s = seat(), off = Math.hypot(me.x - s.x, me.z - s.z); quiet = off < .3 && me.up < .02 ? quiet + dt : 0;
-  if (off > (act.step ? .7 : .12)) { act.step = 0; walk(s.x, s.z, 2.0, .05); return; }
+  if (off > (act.step ? .7 : .12)) { act.step = 0; if (off > .85) { walk(s.x, s.z, 2.0, .05); return; } me.wantUp = 1; shift(s.x, s.z, dt); turnTo(s.face); return; }          // so near: a few small steps, it does not turn right round for that
   if (!act.step) { me.wantUp = 1; if (turnTo(s.face) < .08) act.step = 1; return; }
   const u = now % 23; if (u > 17) gazeAt(u < 20 ? me.h + .75 : me.h - .7, .04 + .1*Math.sin(now*.7)); else if (u < 7) gazeAt(0, .06);
   if (u > 9 && u < 11) me.wantTilt = .17;
@@ -1378,12 +1382,12 @@ function whim() {
 function loaf(dt) {
   const t = C.t, s = seat(), go = n => { C.stage = n; C.t = 0; }; me.wantUp = 1;
   if (C.stage === 'find') { if (walk(s.x, s.z, 1.7, .05) < .12) { go('round'); C.sum = 0; } }
-  else if (C.stage === 'round') { C.sum += Math.abs(me.turn)*dt; if (C.sum < 5) { me.wantTurn = 3.6*ss(0, .3, t); me.wantCurl = .5; me.wantV = .5; me.wantDip = .22; } else if (turnTo(s.face, 4) < .08) go('down'); }
+  else if (C.stage === 'round') { C.sum += Math.abs(me.turn)*dt; if (C.sum < 5) { me.wantTurn = 3.4*ss(0, .3, t); me.wantV = 1.8*ss(0, .3, t); me.wantDip = .22; } else if (turnTo(s.face, 4) < .08) go('down'); }
   else { me.wantLie = 1; me.pant = t < 14 ? 1 : 0; turnTo(s.face); const nap = C.doze && t > 9 && t < C.len - 3; me.wantSleep = nap ? 1 : 0; if (!nap) { const u = t % 13; if (u < 4) gazeAt(0, .10); else if (u < 7) gazeAt(me.h + .5, .02); else if (u < 10) gazeAt(me.h - .5, .02); else gazeAt(me.h, -.10); } if (t > C.len) { begin('wake', 'spot'); C.self = true; } }
 }
 /* comes and asks for a hand: looks up at you, tilts its head, lifts a paw */
 function want(dt) {
-  const s = seat(); if (!act.step) { me.glee = .5; if (walk(s.x, s.z + .15, 2.2, .05) < .14) act.step = 1; C.t = 0; return; }
+  const s = seat(); if (!act.step) { me.glee = .5; if (settle({ x: s.x, z: s.z + .15 }, 2.2, dt) < .14) act.step = 1; C.t = 0; return; }
   const t = C.t; turnTo(0, 4); gazeAt(0, .20); me.wantSmile = .6; me.glee = .55; if (t > .7 && t - dt <= .7) say('Pet me!', 2.4); const paw = u => u > 0 && u < 1.7;
   if (paw(t - 1.2) || paw(t - 6)) { const u = t < 5 ? t - 1.2 : t - 6; me.wantRear = .85; me.wantWave = u > .3 && u < 1.4 ? 1 : 0; } else me.wantTilt = t > 3.2 && t < 5.4 ? .24 : t > 8 ? -.22 : 0; if (t > 11) begin('still');
 }
@@ -1423,13 +1427,13 @@ function petted(dt) {
     me.wantUp = t < .2 || t > 1.9 ? 1 : 0; turnTo(.12*side, 5); gazeAt(0, .30); me.wantRear = t > .15 && t < 1.75 ? 1 : 0; P.wantPaddle = t > .5 && t < 1.7 ? 1 : 0; if (at(1.0)) heart(); if (t > 2.4) done();
   } else if (q.m === 'melt') {                                           // flops down and enjoys it with its eyes shut
     me.wantUp = 1; me.wantLie = t < 2.7 ? 1 : 0; turnTo(.30*side, 3); gazeAt(0, .14); me.wantTilt = .20*side*ss(.6, 1.2, t); me.grin = t > .8 && t < 2.6 ? 1 : 0; me.glee = .6; me.wantSmile = .5; if (at(1.4)) heart(); if (t > 3.5) done();
-  } else if (q.m === 'spin') {                                           // once round after its own tail, leaning into it, and stops with its eyes on you
-    me.wantUp = 1; q.sum = (q.sum || 0) + Math.abs(me.turn)*dt; const left = 6.3 - q.sum; if (left > .2 && t < 2.6) { const k = ss(0, .35, t); me.wantTurn = side*6.0*k*clamp(left*.7 + .25); me.wantV = 1.5*k; me.wantCurl = side*.62; } else { q.end ??= t; turnTo(0, 5); gazeAt(0, .14); if (t - q.end > .3) P.wantWig = .5; if (t - q.end > 1.2) done(); }
+  } else if (q.m === 'spin') {                                           // a happy little run round in a circle, like after a goal, and it stops with its eyes on you
+    me.wantUp = 1; q.sum = (q.sum || 0) + Math.abs(me.turn)*dt; const left = 6.3 - q.sum; if (left > .2 && t < 3) { const k = ss(0, .35, t); me.wantTurn = side*4.8*k*clamp(left*.7 + .3); me.wantV = 2.5*k*clamp(left*.7 + .3); } else { q.end ??= t; turnTo(0, 5); gazeAt(0, .14); if (t - q.end > .3) P.wantWig = .5; if (t - q.end > 1.2) done(); }
   } else if (q.m === 'zoom') {                                           // a mad little dash out and back, in long leaps
     const s = seat(), d = q.d ??= yard.open; if (!q.leg) { walk(s.x + d*2.6, s.z, 4.8, 0); if (Math.abs(me.x - s.x) > 1.0 && !q.j) { q.j = 1; jump(.16, 1.45, .06); } if (!C.air && (Math.abs(me.x - s.x) > 2.1 || t > 1.8)) q.leg = 1; }
     else { const g = walk(s.x, s.z, 4.8, .1); if (!C.air && (g < .35 || t > 4.5)) done(); }
   } else {                                                               // back to its place, sits down, content; out of breath if it has been running
-    if (act.step < 2) { const s = seat(); if (!act.step) { if (walk(s.x, s.z, 2.2, .05) < .14) act.step = 1; q.t = 0; return; } me.wantUp = 1; q.t = 0; if (turnTo(s.face) < .1) act.step = 2; return; }
+    if (act.step < 2) { const s = seat(); if (!act.step) { if (settle(s, 2.2, dt) < .14) act.step = 1; q.t = 0; return; } me.wantUp = 1; q.t = 0; if (turnTo(s.face) < .1) act.step = 2; return; }
     gazeAt(0, .08); me.pant = 1; me.wantSmile = t < 1.6 ? .6 : 0; me.glee = ss(3, .5, t); joy = Math.min(joy, 1); if (t > 3) { joy = 0; Q.shift(); begin('still'); }
   }
 }
@@ -1468,7 +1472,7 @@ function flight() {
 function caught() { ball.state = 'mouth'; ball.near = 0; act.step = 0; act.t = 0; ball.side = 0; ball.b.home = false; ball.b.carry = 'mouth'; ball.b.free = null; ball.slip.copy(ball.p).sub(bite); wantChomp = .97; ball.turn.copy(head.getWorldQuaternion(tq)).invert().multiply(ball.b.mesh.quaternion); love(3, .25); }
 const stuckOn = () => ball.p.y > ball.r + .25 && Math.abs(ball.v.y) < .3 && Math.abs(ball.v.x) < .3;
 /* in the goal, behind it or on top of it: it never climbs in. from the open side it smacks at the net until the ball comes out; if nothing helps, the ball hops round the front */
-const trapped = () => { const g = yard.goal; return !ball.b.carry && !ball.b.hold && !ball.b.free && (ball.p.x - g.x)*g.F > .25 && Math.abs(ball.v.x) < .8 && Math.abs(ball.v.y) < .8; };
+const trapped = () => { const g = yard.goal; return !ball.b.carry && !ball.b.hold && !ball.b.free && (ball.p.x - g.x)*g.F > .25 && (now - ball.pop < 1.4 || Math.abs(ball.v.x) < .8 && Math.abs(ball.v.y) < .8); };
 function popOut() {
   const g = yard.goal, D = g.F, d = walk(g.x - D*1.1, .05, 3.6, .1); gazeAt(Math.atan2(ball.p.x - me.x, -me.z), -.15); if (d > .4) return; if (turnTo(D*1.35) > .3 || now - ball.pop < 1.5) return;
   ball.pop = now; pounce(.65); after(.2, () => { const b = ball.b; if (!b || !trapped()) return; ball.tries++;
@@ -1517,6 +1521,7 @@ function play(dt) {
     const low = ball.p.y < .42 && Math.abs(ball.v.y) < (me.dip > .2 ? 2.4 : 1.5), lead = clamp(d*.16, 0, .35), x = clamp(ball.p.x + ball.v.x*lead, -yard.half + .3, yard.half - .3), far = walk(x, 0, 4.4, LOW.z + (low ? 0 : .12)), over = Math.hypot(x - me.x, me.z) - LOW.z;
     if (far < 9 && Math.abs(over) < .30 && Math.abs(e) < .7) me.wantV = clamp(over*6, -1.5, 1.5) + ball.v.x*Math.sin(me.h)*.8;   // small steps to line up, keeping pace with it
     else if (far < 9 && over < 0) me.wantV = -1.3;                                       // it is under its chest: back off to see it
+    if (d < .7 && Math.abs(e) > .9) me.wantTurn *= .2;          // under its belly: it lets the ball come out first
     if (low) me.wantDip = ss(1.8, 1.15, d)*ss(.8, .35, Math.abs(e))*ss(-.20, -.07, over); if (low && me.dip > .35 && d < 1.5) wantChomp = 1;
   } else wantChomp = 1;
   const near = me.dip > .5 ? .20 + .15*ss(5, 8, ball.near) : .25; if (act.t > .12 && ball.cool <= 0 && chomp > .7 && gap < near) caught();
@@ -1602,27 +1607,29 @@ const shoot = D => { const v = ball.b.vx; drop(); ball.b.vx = clamp(v, -2.2, 2.2
 const lateral = () => (ball.p.x - me.x)*Math.cos(me.h) - (ball.p.z - me.z)*Math.sin(me.h);
 
 /* ------------------------------------------------------------------ dinner */
-const MOUTHFULS = 5;
+const MOUTHFULS = 5, SIDE = 1.08;          // SIDE: how it stands at a bowl; 0 would be facing you, 1.57 exactly from the side
 function dine(dt) {
-  E.t += dt; const t = E.t, go = s => { E.stage = s; E.t = 0; act.step = 0; E.trim = 0; E.n = 0; if (s !== 'ask') say(''); }, food = yard.food, stand = p => p === E.food ? [p.x - .97, p.z + .26] : [p.x + .97, p.z + .26];
+  E.t += dt; const t = E.t, go = s => { E.stage = s; E.t = 0; act.step = 0; E.trim = 0; E.n = 0; if (s !== 'ask') say(''); }, food = yard.food, f = yard.side, stand = p => [p.x + Math.sin(SIDE)*f, p.z - Math.cos(SIDE)],          // on the open side of the bowls and a touch behind them: you see its side and a bit of its face
+    goTo = (p, top, stop) => { me.wantUp = 1; if (!E.via) { if ((me.x - E.water.x)*f > 1.1 || walk(E.water.x + 1.5*f, .05, top, .1) < .4) E.via = true; return 9; } const [x, z] = stand(p), d = Math.hypot(x - me.x, z - me.z); if (d > .7) return walk(x, z, top, stop); shift(x, z, dt, 1.1); return Math.max(d, turnTo(-SIDE*f, 5) - .1); };          // round the bowls, never through them
+  
   const toward = (p, y) => gazeAt(Math.atan2(p.x - me.x, p.z - me.z), Math.atan2(y - 1.35, Math.hypot(p.x - me.x, p.z - me.z) - .25)); wantChomp = 0; const tongueOut = u => { E.lick = ss(0, .3, u)*ss(1, .62, u); E.gape = u > 0 && u < 1 ? .62 : 0; };
   if (E.stage === 'come' || E.stage === 'beg') {
-    const [x, z] = stand(E.food), ask = E.stage === 'beg'; me.glee = ask ? .1 : .8; if (act.step ? ask ? turnTo(.42) < .08 : true : (walk(x - (ask ? .1 : 0), ask ? .05 : z, ask ? 1.8 : 3.4, .05) < .12 && (act.step = 1, false))) go(food.level || food.busy ? 'watch' : 'ask');
+    const ask = E.stage === 'beg'; me.glee = ask ? .1 : .8; if (act.step ? ask ? turnTo(-.42*f) < .08 : true : ((ask ? walk(E.water.x + 1.5*f, .05, 1.8, .05) : goTo(E.food, 3.4, .05)) < .12 && (act.step = 1, false))) go(food.level || food.busy ? 'watch' : 'ask');
   } else if (E.stage === 'ask') {                                        // droopy eyes: up at you, down at the empty bowl, a lick of the lips, and now and then a paw: please?
-    turnTo(.42); E.sad = 1; const u = t % 5.2, beg = t % 15.6 > 11 && t % 15.6 < 14.4; if (u < 2.1 || beg) gazeAt(0, .16); else if (u < 3.7) toward(E.food, .15); else gazeAt(0, .20); if (beg) { me.wantRear = .9; me.wantWave = t % 15.6 > 11.6 && t % 15.6 < 13.9 ? 1 : 0; }
+    turnTo(-.42*f); E.sad = 1; const u = t % 5.2, beg = t % 15.6 > 11 && t % 15.6 < 14.4; if (u < 2.1 || beg) gazeAt(0, .16); else if (u < 3.7) toward(E.food, .15); else gazeAt(0, .20); if (beg) { me.wantRear = .9; me.wantWave = t % 15.6 > 11.6 && t % 15.6 < 13.9 ? 1 : 0; }
     if (!beg && u > 2.6 && u < 3.3) tongueOut((u - 2.6)/.7); if (!beg && u > 4.3 && u < 4.9) tongueOut((u - 4.3)/.6); me.wantDip = beg || u < 2.1 ? 0 : u < 3.7 ? .10 : 0; if (t > .5) { pet.says = "I'm hungry!"; pet.saysFor = .3; } if (food.busy || food.level) go('watch'); if (t > 240) begin('still');
   } else if (E.stage === 'watch') {                                      // on its feet, following the food with its eyes
     me.wantUp = 1; turnTo(Math.atan2(E.food.x - me.x, E.food.z - me.z), 4); me.glee = .9; toward(E.food, food.busy && food.t < 2.8 ? .8 : .3); P.wantJig = food.busy ? .35 : 0; const u = (t % 1.5) - .7; if (u > 0) tongueOut(u/.8); if (!food.busy) go('eat');
-  } else if (E.stage === 'eat') eat(dt, t, go, stand);
-  else if (E.stage === 'drink') {
-    me.wantUp = 1; me.glee = .4; if (!act.step) { const [x, z] = stand(E.water); if (walk(x, z, 1.6, .05) < .16) act.step = 1; E.t = 0; return; } const over = t > 6.2;
+  } else if (E.stage === 'eat') eat(dt, t, go, goTo);
+  else if (E.stage === 'drink') {                                        // from one bowl to the other: a step back and to the side
+    me.wantUp = 1; me.glee = .4; if (!act.step) { const [x, z] = stand(E.water), near = Math.hypot(x - me.x, z - me.z); if (near < 1.4 && Math.cos(me.h + SIDE*f) > .3) { E.via = true; turnTo(-SIDE*f, 4); if (shift(x, me.z + (z - me.z)*ss(.75, .15, Math.abs(x - me.x)), dt, 1.1) < .03 || near < .08) act.step = 1; } else if (goTo(E.water, 1.6, .05) < .16) act.step = 1; E.t = 0; return; } const over = t > 6.2;
     if (over) { me.wantDip = .22; if (t > 6.8) { love(4, .3); go('full'); } } else { const near = reachFor(E.water, BOWL.water + .105, dt); if (near < .13 || act.step === 2) { act.step = 2; E.gape = .66; const k = (E.want += dt*3.3) % 1; E.lap = ss(0, .32, k)*ss(.72, .40, k); } }
   } else { me.wantUp = 1; me.glee = .5; const u = t - .2; if (u < .8) tongueOut(u/.8); if (t < .7) me.wantV = -.7; if (t > 1.2) begin('still'); }          // backs off, licks its lips clean, very content
 }
 /* one mouthful: straight down into the bowl, two quick bites, up, a good chew, a swallow. the height of the mouth is one smooth curve */
-function eat(dt, t, go, stand) {
+function eat(dt, t, go, goTo) {
   me.glee = .5; const t1 = .40 + (E.n ? 0 : .15), t2 = t1 + .6, t3 = t2 + .75, end = t3 + 1.5, food = yard.food;
-  if (!act.step) { const [x, z] = stand(E.food); if (walk(x, z, 1.6, .05) < .14) act.step = .5; E.t = 0; return; } if (act.step === .5) { if (stepUp(E.food, dt) || t > 5) { act.step = 1; E.t = 0; E.from = bite.y; } return; }
+  if (!act.step) { if (goTo(E.food, 1.6, .05) < .14) act.step = .5; E.t = 0; return; } if (act.step === .5) { if (stepUp(E.food, dt) || t > 5) { act.step = 1; E.t = 0; E.from = bite.y; } return; }
   E.low = ease(E.low, Math.max(.165, lerp(BOWL.low + .05, BOWL.rim + .05, food.level)), 6, dt); const high = E.n % 2 ? .50 : .57, hover = E.low + .055; let y;
   if (t < t1) { y = lerp(E.from, hover, smooth5(t/t1)); if (t > t1 - .25) wantChomp = .70; }
   else if (t < t2) { const q = (t - t1)/.3, k = Math.floor(q), u = q - k, was = (t - dt - t1)/.3 - k; y = hover - .065*Math.sin(Math.PI*u)**2; wantChomp = u < .5 ? .70 : u > .82 && k < 1 ? .5 : .04; if (u >= .46 && was < .46) food.eat(1/(MOUTHFULS*2)); }
@@ -1858,7 +1865,7 @@ function tick(dt) {
   me.h = wrap(me.h + me.turn*dt); me.x = clamp(me.x + Math.sin(me.h)*me.v*dt, -yard.half + .4, yard.half - .4); me.z += Math.cos(me.h)*me.v*dt;
   if (act.name === 'foot' || act.name === 'ball' || act.name === 'pet') { const g = yard.goal, deep = (me.x - g.x)*g.F; if (deep > 0 && deep < 1.6 && Math.abs(me.z) < 1.1) me.x -= g.F*Math.min(deep, dt*4.5); }          // the net gives, and gently pushes it back out
   me.dip = ease(me.dip, me.wantDip, 11, dt); me.curl = ease(me.curl, me.wantCurl || clamp(me.turn*.05, -.3, .3)*up, 7, dt);
-  const speed = Math.abs(me.v), stride = Math.max(ss(0, 1.5, speed), up*clamp(Math.abs(me.turn)*.09, 0, .4)), gallop = ss(1.9, 3, speed);
+  me.pace = ease(me.pace || 0, me.side || 0, 10, dt); me.side = 0; const speed = Math.max(Math.abs(me.v), me.pace), stride = Math.max(ss(0, 1.5, speed), up*clamp(Math.abs(me.turn)*.09, 0, .4)), gallop = ss(1.9, 3, speed);
   me.gait += dt*(6.5 + speed*3.1)*(me.v < -.05 ? -1 : 1)*ss(0, .1, stride);
   happy = ease(happy, joy > 0 ? Math.max(ss(2, 1.5, patAge), ss(.55, .85, Math.sin(now*1.25))*ss(.4, 1, joy)) : 0, 9, dt); if (me.grin) happy = Math.max(happy, ease(happy, 1, 12, dt));
 

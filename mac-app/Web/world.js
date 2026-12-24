@@ -2,7 +2,7 @@
 // One unit here is one unit on the puppy's page. x runs along the base line with 0 in the middle of the screen, y is up, z comes toward you.
 import * as THREE from 'three';
 import { makePuppy } from './puppy.js';
-import { V, LIGHT, daylight, home, steps, bowls, tennisBall, football, under, goalWithNet, sway, STEP, GAP, TABLE, BOWL, APART, BALL_R, FOOT_R, GOAL } from './things.js';
+import { V, LIGHT, daylight, home, steps, bowls, tennisBall, football, under, goalWithNet, sway, STEP, GAP, TABLE, FOOD, WATER, PACKET, BALL_R, FOOT_R, GOAL } from './things.js';
 
 export const NAMES = ['bowls', 'home', 'climb', 'goal'];
 // Everything is seen a little from above, and each thing through its own lens, straight in front of it. So it has real depth and looks the same wherever it stands.
@@ -41,6 +41,7 @@ export class World {
     this.scene.updateMatrixWorld(true);
     for (const t of made) { const h = this.outline(t.body); t.l = -h.l; t.r = h.r; t.top = h.t; t.hull = h.hull; }
     this.tallness = rise(this.home.top); for (const t of [this.home, this.bowls]) { t.body.position.z -= LANE; this.scene.updateMatrixWorld(true); const h = this.outline(t.body); t.l = -h.l; t.r = h.r; t.top = h.t; t.hull = h.hull; }
+    this.bowls.l = this.bowls.r = Math.max(this.bowls.l, this.bowls.r);          // takes the same room whichever way it is turned
     this.bowls.g.traverse(o => { o.castShadow = false; });          // only now: the outline is measured from what throws a shadow
 
     // what is solid, in the plane the balls move in
@@ -105,7 +106,15 @@ export class World {
       for (const b of this.balls) if (b.on === t && !b.home && !b.hold) { b.x += dx; b.idle = false; b.still = 0; }          // what lies on it comes along
     });
     for (const b of this.balls) if (!b.home) b.idle = false; else b.x = this.goal.x + b.spot*this.goal.turn;
+    this.bowls.flip = this.openSide();
   }
+  /* the bowls are turned to where there is room for the pet to stand and eat: away from the home, unless the screen ends there */
+  openSide() {
+    const f = this.bowls, h = this.home, away = Math.sign(f.x - h.x) || 1, room = s => Math.min(s > 0 ? this.half() - f.x : this.half() + f.x, (h.x - f.x)*s > 0 ? (h.x - f.x)*s - (s > 0 ? this.L(h) : this.R(h)) : 99);
+    return room(away) < 2.9 && room(-away) > room(away) ? -away : away;
+  }
+  /* where the packet shows on the page: middle, top, width and height */
+  packet() { const f = this.bowls, { w, h, base, scale } = this.view, z = f.body.position.z + PACKET.z, [up, near] = lens(PACKET.h, z), low = lens(0, z)[0]; return [w/2 + (f.x + f.turn*PACKET.x*near)*scale, h - base - (up - LINE + f.lift)*scale, PACKET.w*near*scale, (up - low)*scale]; }
   serve() { for (const b of this.balls) Object.assign(b, { x: this.goal.x + b.spot*this.goal.flip, y: b.r, vx: 0, vy: 0, spin: 0, on: null, idle: true, home: true, hold: null, free: null, out: 0, stuck: 0, z: 0, carry: null }); }
 
   /* ---------------------------------------------------------------- the balls */
@@ -180,7 +189,7 @@ export class World {
   /* tells the pet where everything stands */
   lay() {
     const y = this.yard, p = this.pet, h = this.home, g = this.goal, f = this.bowls; if (!p) return; y.half = this.half(); y.balls = this.balls; const zh = h.body.position.z, zf = f.body.position.z;
-    p.C.home.set(h.x + h.flip*Math.sin(FACE)*.05, 0, zh + .05); p.C.out = h.flip*FACE; p.C.door.set(h.x + Math.sin(p.C.out)*2.35, 0, zh + Math.cos(p.C.out)*2.35); p.E.food.set(f.x - APART, 0, zf); p.E.water.set(f.x + APART, 0, zf);
+    p.C.home.set(h.x + h.flip*Math.sin(FACE)*.05, 0, zh + .05); p.C.out = h.flip*FACE; p.C.door.set(h.x + Math.sin(p.C.out)*2.35, 0, zh + Math.cos(p.C.out)*2.35); p.E.food.set(f.x + f.flip*FOOD.x, 0, zf + FOOD.z); p.E.water.set(f.x + f.flip*WATER.x, 0, zf + WATER.z); y.side = f.flip;
     y.goal = { x: g.x + this.mouth*g.flip, F: g.flip, deep: GOAL.deep*1.2 + .3 }; y.blocks = [{ l: g.x - (g.flip > 0 ? g.solidL : g.r), r: g.x + (g.flip > 0 ? g.r : g.solidL), z: 1.12, open: true }]; if (!this.climb.off) y.blocks.push({ l: this.climb.x - this.L(this.climb), r: this.climb.x + this.R(this.climb), z: -1.25 });
     // its own place: open floor near the bowls or the home, where it hides nothing
     const taken = [...this.row.map(t => t === g ? [g.x - (g.flip > 0 ? g.l : g.r), g.x + (g.flip > 0 ? g.r : g.l)] : [t.x - this.L(t), t.x + this.R(t)])], free = x => Math.min(y.half - .8 - Math.abs(x), ...taken.map(([l, r]) => x < l ? l - x : x > r ? x - r : -Math.min(x - l, r - x) - .5)); let best = -99, at = 0;
@@ -205,7 +214,7 @@ export class World {
   over(x, y, z = 0) { const { w, h, base, scale, whole } = this.view, tall = whole ? h : Math.ceil(5.6*scale), low = whole ? base : .6*scale; spotAt.set(x, y, z).project(this.camera.cameras[6]); return [(spotAt.x + 1)/2*w, h - base + low - (spotAt.y + 1)/2*tall]; }
   render() {
     const key = [this.food.t, this.pop, ...this.things.flatMap(t => [t.x, t.lift, t.turn, t.size, t.body.rotation.y]), ...this.balls.flatMap(b => [b.x, b.y, b.z])].join(); if (key !== this.seen) { this.seen = key; this.renderer.shadowMap.needsUpdate = true; }          // shadows are only drawn anew when something that throws one has moved
-    this.home.body.userData.words.scale.x = Math.sign(this.home.turn) || 1;
+    this.home.body.userData.words.scale.x = Math.sign(this.home.turn) || 1; this.food.face(Math.sign(this.bowls.turn) || 1);
     const { w, h, base, scale, whole } = this.view, dpr = Math.min(devicePixelRatio || 1, 2), low = whole ? base : .6*scale, tall = whole ? h : Math.ceil(5.6*scale), size = [w, tall, dpr].join();
     if (size !== this.size) { this.size = size; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, tall); }
     this.canvas.style.transform = whole ? 'none' : `translate3d(0, ${h - base - tall + low}px, 0)`;
