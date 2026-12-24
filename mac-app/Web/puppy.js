@@ -1178,7 +1178,7 @@ const place = () => { for (let i = 0; i < 40; i++) { const x = rand(-yard.half +
 const stay = () => { if (pet.free) perch = yard.clear(me.x) > .5 && Math.abs(me.z) < 1.2 ? { x: me.x, z: .05, face: (me.x > 0 ? -1 : 1)*rand(.08, .40) } : place(); };
 const say = (text, time = 4) => { pet.says = text; pet.saysFor = text ? time : 0; };
 const later = []; const after = (t, f) => later.push([t, f]), love = (n, wait = 0, gap = .13) => { for (let i = 0; i < n; i++) after(wait + i*gap, heart); };
-function begin(name, stage = '') { if (name === 'still' && act.name !== 'still') stay(); act.name = name; act.t = 0; act.step = 0; C.stage = stage || C.stage; C.t = 0; E.on = name === 'dine'; if (E.on) { E.via = false; E.stage = stage; E.t = 0; E.n = 0; E.trim = 0; } if (name === 'foot') { F.stage = 'chase'; F.t = 0; F.air = true; F.out = false; F.to = null; F.laps = 0; F.then = ''; F.wild = F.final = false; } ball.wind = ball.tries = 0; if (name === 'pet') Q.length = 0; if (name !== 'dine' && name !== 'hi') say(''); }
+function begin(name, stage = '') { if (name === 'still' && act.name !== 'still') stay(); act.name = name; act.t = 0; act.step = 0; C.stage = stage || C.stage; C.t = 0; E.on = name === 'dine'; if (E.on) { E.via = E.near = false; E.wait = 0; E.stage = stage; E.t = 0; E.n = 0; E.trim = 0; } if (name === 'foot') { F.stage = 'chase'; F.t = 0; F.air = true; F.out = false; F.to = null; F.laps = 0; F.then = ''; F.wild = F.final = false; } ball.wind = ball.tries = 0; if (name === 'pet') Q.length = 0; if (name !== 'dine' && name !== 'hi') say(''); }
 
 
 const under = new THREE.Vector4(0, 0, 0, 1);                   // soft shade that travels along beneath it
@@ -1329,7 +1329,7 @@ const ease = (a, b, rate, dt) => a + (b - a)*(1 - Math.exp(-dt*rate));
 /* turn and run toward a spot; returns how far it still is */
 function head4(x, z, top, stop = .1) {
   const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - me.h);
-  if (d < .6 && d > Math.max(stop, .02) && Math.abs(e) > 1.1) { me.wantUp = 1; me.wantV = me.wantTurn = 0; shift(x, z, dt0, 1.2); return d; }          // just behind it: a small step back, not a whole turn
+  if (d < .6 && d > Math.max(stop, .02) && Math.abs(e) > 1.1) { me.wantUp = 1; me.wantV = me.wantTurn = 0; shift(x, z, dt0, 1.2); me.back = true; return d; }          // just behind it: a small step back, not a whole turn
   me.wantUp = 1; me.wantTurn = d > .05 ? clamp(e*7, -6.5, 6.5) : 0;
   me.wantV = d <= stop ? 0 : top*clamp(Math.cos(e)*1.4 - .25, .12, 1)*clamp((d - stop)*2.2/Math.max(1, top/2.6) + .12);
   return d;
@@ -1348,11 +1348,11 @@ function walk(x, z, top = 2.6, stop = .06) {
 }
 /* small steps to any side, without turning */
 const shift = (x, z, dt, v = .9) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz), go = Math.min(d, v*clamp(d*4 + .15)*ss(.4, .9, me.up)*dt); if (d > 1e-4) { me.x += dx/d*go; me.z += dz/d*go; } me.side = go/dt; return d; };
-const settle = (s, top, dt) => { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d > .85) return walk(s.x, s.z, top, .05); if (d > .05) { me.wantUp = 1; shift(s.x, s.z, dt); turnTo(s.face ?? 0); } return d; };
+const settle = (s, top) => { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d > (me.far ? .14 : .85) || me.z < -.7) { me.far = true; walk(s.x, s.z, top, .05); return 9; } me.far = false; return 0; };          // a little beside its place is fine too: it does not shuffle about for that
 const turnTo = (h, k = 6) => { const e = wrap(h - me.h); me.wantTurn = clamp(e*k, -5, 5); return Math.abs(e); };
 const gazeAt = (yaw, pitch) => { me.gaze = 1; me.gazeX = clamp(wrap(yaw - me.h), -.95, .95); me.gazeY = pitch; };
 /* up in the air the way a dog does it, over a spot straight ahead */
-const jump = (high, far = 0, gather = .16) => { if (C.air) return false; leapTo(V(clamp(me.x + Math.sin(me.h)*far, -yard.half + .5, yard.half - .5), 0, me.z + Math.cos(me.h)*far), high, gather); return true; };
+const jump = (high, far = 0, gather = .16) => { if (C.air) return false; leapTo(V(clamp(me.x + Math.sin(me.h)*far, -yard.half + .5, yard.half - .5), 0, Math.min(me.z + Math.cos(me.h)*far, .44 - .40*Math.max(0, Math.cos(me.h)))), high, gather); return true; };
 const pounce = h => { if (P.lift < .02) { P.v = Math.sqrt(2*24*h); P.lift = .001; } };          // only the front leaves the floor
 
 function think(dt) {
@@ -1364,8 +1364,7 @@ function think(dt) {
 }
 /* sits where it belongs and does nothing in particular: looks about, now and then at you */
 function still(dt) {
-  const s = seat(), off = Math.hypot(me.x - s.x, me.z - s.z); quiet = off < .3 && me.up < .02 ? quiet + dt : 0;
-  if (off > (act.step ? .7 : .12)) { act.step = 0; if (off > .85) { walk(s.x, s.z, 2.0, .05); return; } me.wantUp = 1; shift(s.x, s.z, dt); turnTo(s.face); return; }          // so near: a few small steps, it does not turn right round for that
+  const s = seat(), away = settle(s, 2.0); quiet = !away && me.up < .02 ? quiet + dt : 0; if (away) { act.step = 0; return; }
   if (!act.step) { me.wantUp = 1; if (turnTo(s.face) < .08) act.step = 1; return; }
   const u = now % 23; if (u > 17) gazeAt(u < 20 ? me.h + .75 : me.h - .7, .04 + .1*Math.sin(now*.7)); else if (u < 7) gazeAt(0, .06);
   if (u > 9 && u < 11) me.wantTilt = .17;
@@ -1387,7 +1386,7 @@ function loaf(dt) {
 }
 /* comes and asks for a hand: looks up at you, tilts its head, lifts a paw */
 function want(dt) {
-  const s = seat(); if (!act.step) { me.glee = .5; if (settle({ x: s.x, z: s.z + .15 }, 2.2, dt) < .14) act.step = 1; C.t = 0; return; }
+  const s = seat(); if (!act.step) { me.glee = .5; if (settle(s, 2.2) < .14) act.step = 1; C.t = 0; return; }
   const t = C.t; turnTo(0, 4); gazeAt(0, .20); me.wantSmile = .6; me.glee = .55; if (t > .7 && t - dt <= .7) say('Pet me!', 2.4); const paw = u => u > 0 && u < 1.7;
   if (paw(t - 1.2) || paw(t - 6)) { const u = t < 5 ? t - 1.2 : t - 6; me.wantRear = .85; me.wantWave = u > .3 && u < 1.4 ? 1 : 0; } else me.wantTilt = t > 3.2 && t < 5.4 ? .24 : t > 8 ? -.22 : 0; if (t > 11) begin('still');
 }
@@ -1428,12 +1427,12 @@ function petted(dt) {
   } else if (q.m === 'melt') {                                           // flops down and enjoys it with its eyes shut
     me.wantUp = 1; me.wantLie = t < 2.7 ? 1 : 0; turnTo(.30*side, 3); gazeAt(0, .14); me.wantTilt = .20*side*ss(.6, 1.2, t); me.grin = t > .8 && t < 2.6 ? 1 : 0; me.glee = .6; me.wantSmile = .5; if (at(1.4)) heart(); if (t > 3.5) done();
   } else if (q.m === 'spin') {                                           // a happy little run round in a circle, like after a goal, and it stops with its eyes on you
-    me.wantUp = 1; q.sum = (q.sum || 0) + Math.abs(me.turn)*dt; const left = 6.3 - q.sum; if (left > .2 && t < 3) { const k = ss(0, .35, t); me.wantTurn = side*4.8*k*clamp(left*.7 + .3); me.wantV = 2.5*k*clamp(left*.7 + .3); } else { q.end ??= t; turnTo(0, 5); gazeAt(0, .14); if (t - q.end > .3) P.wantWig = .5; if (t - q.end > 1.2) done(); }
+    me.wantUp = 1; q.sum = (q.sum || 0) + Math.abs(me.turn)*dt; const left = 6.3 - q.sum; if (left > .2 && t < 3) { const k = ss(0, .35, t); me.wantTurn = side*4.8*k*clamp(left*.7 + .3)*(1 + 1.4*clamp(me.z + .45)*Math.max(0, Math.cos(me.h))); me.wantV = 2.5*k*clamp(left*.7 + .3); } else { q.end ??= t; turnTo(0, 5); gazeAt(0, .14); if (t - q.end > .3) P.wantWig = .5; if (t - q.end > 1.2) done(); }
   } else if (q.m === 'zoom') {                                           // a mad little dash out and back, in long leaps
     const s = seat(), d = q.d ??= yard.open; if (!q.leg) { walk(s.x + d*2.6, s.z, 4.8, 0); if (Math.abs(me.x - s.x) > 1.0 && !q.j) { q.j = 1; jump(.16, 1.45, .06); } if (!C.air && (Math.abs(me.x - s.x) > 2.1 || t > 1.8)) q.leg = 1; }
     else { const g = walk(s.x, s.z, 4.8, .1); if (!C.air && (g < .35 || t > 4.5)) done(); }
   } else {                                                               // back to its place, sits down, content; out of breath if it has been running
-    if (act.step < 2) { const s = seat(); if (!act.step) { if (settle(s, 2.2, dt) < .14) act.step = 1; q.t = 0; return; } me.wantUp = 1; q.t = 0; if (turnTo(s.face) < .1) act.step = 2; return; }
+    if (act.step < 2) { const s = seat(); if (!act.step) { if (settle(s, 2.2) < .14) act.step = 1; q.t = 0; return; } me.wantUp = 1; q.t = 0; if (turnTo(s.face) < .1) act.step = 2; return; }
     gazeAt(0, .08); me.pant = 1; me.wantSmile = t < 1.6 ? .6 : 0; me.glee = ss(3, .5, t); joy = Math.min(joy, 1); if (t > 3) { joy = 0; Q.shift(); begin('still'); }
   }
 }
@@ -1554,10 +1553,16 @@ function underIt(e, n, margin) {
   me.wantUp = 1; me.wantSky = ss(.75, .35, t); me.gaze = 1; me.gazeX = clamp(e, -.8, .8); me.gazeY = .5; me.glee = 1; if (gd > .35) me.wantTurn = clamp(to*9, -7, 7); me.wantV = clamp((gd*Math.cos(to) - NOSE_Z)*6, -2.2, 4.4);
   if (t < .34) { if (Math.abs(lx - me.x - Math.sin(me.h)*(NOSE_Z + me.v*t*.5)) > .5) return false; keepUp(n, t); love(2, .3); } return true;
 }
-/* the ball at its feet: it rolls along in front, a touch ahead and back again, and comes round with the dog when it turns */
+/* the ball at its feet: it never rolls over the front of the floor, there the dog walks round it instead. it rolls along in front, a touch ahead and back again, and comes round with the dog when it turns */
 function dribbled(dt) {
-  const b = ball.b; F.dist = ease(F.dist, 1.0 + .20*Math.abs(Math.sin(me.gait*.5))*ss(.5, 3, Math.abs(me.v)), 10, dt); ball.slip.multiplyScalar(Math.exp(-dt*9)); const lim = yard.half - ball.r;
-  const x = clamp(me.x + Math.sin(me.h)*F.dist + ball.slip.x, -lim, lim), z = me.z + Math.cos(me.h)*F.dist + ball.slip.z; b.vx = clamp((x - b.x)/dt, -7, 7); b.vy = 0; b.spin = -b.vx/ball.r; b.x = x; b.y = Math.max(ball.r, ball.r + ball.slip.y); b.z = z; ball.p.set(x, b.y, z); ball.v.set(b.vx, 0, 0); b.roll(dt);
+  const b = ball.b; F.dist = ease(F.dist, 1.0 + .20*Math.abs(Math.sin(me.gait*.5))*ss(.5, 3, Math.abs(me.v)), 10, dt); F.dist = Math.max(F.dist, ahead(Math.max(ball.r, ball.r + ball.slip.y))); ball.slip.multiplyScalar(Math.exp(-dt*9)); const lim = yard.half - ball.r;
+  const x = clamp(me.x + Math.sin(me.h)*F.dist + ball.slip.x, -lim, lim), z0 = me.z + Math.cos(me.h)*F.dist + ball.slip.z, z = Math.min(z0, .22); me.z -= z0 - z; b.y = Math.max(ball.r, ball.r + ball.slip.y); b.vx = clamp((x - b.x)/dt, -7, 7); b.vy = 0; b.spin = -b.vx/ball.r; b.x = x; b.z = z; ball.p.set(x, b.y, z); ball.v.set(b.vx, 0, 0); b.roll(dt);
+}
+/* the head is solid for the football: how far ahead of the dog the ball has to be so that nose, mouth and cheeks only touch it */
+function ahead(y, side = 0) {
+  const sx = Math.sin(me.h), cz = Math.cos(me.h), R = ball.r + .035; let far = 0; head.updateWorldMatrix(true, false); jaw.updateMatrix(); mouth.updateMatrix();
+  const test = (list, m) => { for (const v of list) { cp.copy(v).applyMatrix4(m); const dx = cp.x - me.x, dz = cp.z - me.z, l = dx*cz - dz*sx - side, q = R*R - l*l - (cp.y - y)**2; if (q > 0) far = Math.max(far, dx*sx + dz*cz + Math.sqrt(q)); } };
+  test(chins.skull, head.matrixWorld); test(chins.jaw, jm.copy(head.matrixWorld).multiply(jaw.matrix).multiply(mouth.matrix)); return far;
 }
 /* goes to the ball from whichever side it is on; true once the ball lies in front of its paws */
 function gather(d, e) {
@@ -1591,7 +1596,7 @@ function foot(dt) {
     look2(); if (trapped()) { popOut(); return; }
     if (gather(d, e)) { if (F.laps > 0) F.to = any(); else if (far < 1.6) F.to = back(); F.D = 0; go2('dribble'); } else if (F.t > 14) begin('still');
   } else if (F.stage === 'dribble') {                                    // comes round with the ball at its feet, and off it goes with it
-    if (ball.b.carry !== 'feet') { go2('chase'); return; } const D = F.D ||= F.to == null ? dir : Math.sign(F.to - ball.p.x) || dir, off = wrap(D*Math.PI/2 - me.h), round = Math.abs(off) > .5; look2(); me.z = ease(me.z, -.32*ss(.1, .8, Math.cos(me.h)), 4, dt);
+    if (ball.b.carry !== 'feet') { go2('chase'); return; } const D = F.D ||= F.to == null ? dir : Math.sign(F.to - ball.p.x) || dir, off = wrap(D*Math.PI/2 - me.h), round = Math.abs(off) > .5; look2(); me.z = ease(me.z, -.32*ss(.1, .8, Math.cos(me.h)), 1.6, dt);
     me.wantTurn = Math.abs(off) > 2 ? -(Math.sign(me.h) || 1)*4.2 : clamp(off*5, -4.2, 4.2); me.wantV = round ? .5 : 3.7;          // always round by the front, where you see its face
     if (F.to == null) { if (far < 6 && Math.abs(off) < .16) { shoot(D); F.wild = false; } }
     else if ((F.to - ball.p.x)*D < .5) {
@@ -1609,8 +1614,8 @@ const lateral = () => (ball.p.x - me.x)*Math.cos(me.h) - (ball.p.z - me.z)*Math.
 /* ------------------------------------------------------------------ dinner */
 const MOUTHFULS = 5, SIDE = 1.08;          // SIDE: how it stands at a bowl; 0 would be facing you, 1.57 exactly from the side
 function dine(dt) {
-  E.t += dt; const t = E.t, go = s => { E.stage = s; E.t = 0; act.step = 0; E.trim = 0; E.n = 0; if (s !== 'ask') say(''); }, food = yard.food, f = yard.side, stand = p => [p.x + Math.sin(SIDE)*f, p.z - Math.cos(SIDE)],          // on the open side of the bowls and a touch behind them: you see its side and a bit of its face
-    goTo = (p, top, stop) => { me.wantUp = 1; if (!E.via) { if ((me.x - E.water.x)*f > 1.1 || walk(E.water.x + 1.5*f, .05, top, .1) < .4) E.via = true; return 9; } const [x, z] = stand(p), d = Math.hypot(x - me.x, z - me.z); if (d > .7) return walk(x, z, top, stop); shift(x, z, dt, 1.1); return Math.max(d, turnTo(-SIDE*f, 5) - .1); };          // round the bowls, never through them
+  E.t += dt; const t = E.t, go = s => { E.stage = s; E.t = 0; act.step = 0; E.trim = E.wait = 0; E.n = 0; E.near = false; if (s !== 'ask') say(''); }, food = yard.food, f = yard.side, stand = p => { const a = p === E.food ? SIDE : .35; return [p.x + Math.sin(a)*f, p.z - Math.cos(a)]; },          // on the open side of the bowls and a touch behind them: you see its side and a bit of its face
+    goTo = (p, top, stop) => { me.wantUp = 1; if (!E.via) { if ((me.x - E.water.x)*f > 1.1 || walk(E.water.x + 1.5*f, .05, top, .1) < .4) E.via = true; return 9; } const [x, z] = stand(p), d = Math.hypot(x - me.x, z - me.z); if (d > .3) return walk(x, z, top, stop); return turnTo(Math.atan2(p.x - me.x, p.z - me.z), 5) < .3 ? 0 : 9; };          // round the bowls, never through them
   
   const toward = (p, y) => gazeAt(Math.atan2(p.x - me.x, p.z - me.z), Math.atan2(y - 1.35, Math.hypot(p.x - me.x, p.z - me.z) - .25)); wantChomp = 0; const tongueOut = u => { E.lick = ss(0, .3, u)*ss(1, .62, u); E.gape = u > 0 && u < 1 ? .62 : 0; };
   if (E.stage === 'come' || E.stage === 'beg') {
@@ -1621,10 +1626,10 @@ function dine(dt) {
   } else if (E.stage === 'watch') {                                      // on its feet, following the food with its eyes
     me.wantUp = 1; turnTo(Math.atan2(E.food.x - me.x, E.food.z - me.z), 4); me.glee = .9; toward(E.food, food.busy && food.t < 2.8 ? .8 : .3); P.wantJig = food.busy ? .35 : 0; const u = (t % 1.5) - .7; if (u > 0) tongueOut(u/.8); if (!food.busy) go('eat');
   } else if (E.stage === 'eat') eat(dt, t, go, goTo);
-  else if (E.stage === 'drink') {                                        // from one bowl to the other: a step back and to the side
-    me.wantUp = 1; me.glee = .4; if (!act.step) { const [x, z] = stand(E.water), near = Math.hypot(x - me.x, z - me.z); if (near < 1.4 && Math.cos(me.h + SIDE*f) > .3) { E.via = true; turnTo(-SIDE*f, 4); if (shift(x, me.z + (z - me.z)*ss(.75, .15, Math.abs(x - me.x)), dt, 1.1) < .03 || near < .08) act.step = 1; } else if (goTo(E.water, 1.6, .05) < .16) act.step = 1; E.t = 0; return; } const over = t > 6.2;
+  else if (E.stage === 'drink') {                                        // from one bowl to the other: it steps back, turns to it and walks up, facing you
+    me.wantUp = 1; me.glee = .4; if (!act.step) { E.wait += dt; if (Math.hypot(E.water.x - me.x, E.water.z - me.z) < 1.5 && Math.cos(me.h + .7*f) > 0) E.near = true; if (E.near ? stepUp(E.water, dt) || E.wait > 9 : goTo(E.water, 1.6, .05) < .16) { if (E.near) act.step = 1; else E.near = true; } E.t = 0; return; } const over = t > 6.2;
     if (over) { me.wantDip = .22; if (t > 6.8) { love(4, .3); go('full'); } } else { const near = reachFor(E.water, BOWL.water + .105, dt); if (near < .13 || act.step === 2) { act.step = 2; E.gape = .66; const k = (E.want += dt*3.3) % 1; E.lap = ss(0, .32, k)*ss(.72, .40, k); } }
-  } else { me.wantUp = 1; me.glee = .5; const u = t - .2; if (u < .8) tongueOut(u/.8); if (t < .7) me.wantV = -.7; if (t > 1.2) begin('still'); }          // backs off, licks its lips clean, very content
+  } else { me.wantUp = 1; me.glee = .5; const u = t - .2; if (u < .8) tongueOut(u/.8); if (t < .7) me.wantV = -.7; if (t > 1.2 && (walk(E.water.x + 1.5*f, .05, 1.8, .1) < .4 || t > 6)) begin('still'); }          // backs off, licks its lips clean, very content
 }
 /* one mouthful: straight down into the bowl, two quick bites, up, a good chew, a swallow. the height of the mouth is one smooth curve */
 function eat(dt, t, go, goTo) {
@@ -1659,7 +1664,13 @@ function snore() {
 function readBall() { const b = ball.b; if (!b) return; ball.r = b.r; if (ball.state === 'mouth' && b.carry !== 'mouth') ball.state = 'free'; if (!b.carry) { ball.p.set(b.x, b.y, b.z || 0); ball.v.set(b.vx, b.vy, 0); }
   if (b.hold && ball.state !== 'held') { if (b.carry) drop(); ball.state = 'held'; ball.wait = false; ball.near = 0; } else if (!b.hold && ball.state === 'held') { ball.state = 'free'; ball.near = 0; act.t = 0; act.step = 0; ball.wind = 0;
     const t = (b.vy + Math.sqrt(Math.max(0, b.vy*b.vy + 2*G*b.y)))/G, D = Math.abs(b.x + b.vx*t - me.x); ball.juggle = D < 1.2 ? 0 : D < 3.5 ? 2 : D < 7 ? 3 : 4; } }          // the further it is thrown, the longer the nose play before the catch
-function carryBall(dt) { const b = ball.b; if (!b) return; if (b.carry === 'nose') juggled(dt); else if (b.carry === 'feet') dribbled(dt); else if (b.carry === 'mouth') { ball.slip.multiplyScalar(Math.exp(-dt*20)); head.getWorldQuaternion(tq); tmp.set(0, -.01, .055).applyQuaternion(tq); ball.p.copy(bite).add(ball.slip).add(tmp); b.x = ball.p.x; b.y = ball.p.y; b.z = ball.p.z; b.vx = b.vy = 0; b.mesh.quaternion.copy(tq).multiply(ball.turn); } }
+/* a football that is not at its feet gives way to the head as well */
+function bump(b) {
+  if (b.r < .3 || b.hold || b.free || b.carry) return; const dx = b.x - me.x, dz = (b.z || 0) - me.z, sx = Math.sin(me.h), cz = Math.cos(me.h), on = dx*sx + dz*cz, side = dx*cz - dz*sx; if (on < .3 || on > 2 || Math.abs(side) > 1 || b.y > 2.4) return;
+  const deep = Math.min(.12, ahead2(b, side) - on); if (deep <= 0) return; if (Math.abs(sx) > .35) { b.x = clamp(b.x + Math.sign(sx)*deep, -yard.half + b.r, yard.half - b.r); if (b.vx*sx < 0) b.vx *= -.3; b.idle = false; } else { b.z = (b.z || 0) + deep*cz; }
+}
+const ahead2 = (b, side) => { const r = ball.r; ball.r = b.r; const a = ahead(b.y, side); ball.r = r; return a; };
+function carryBall(dt) { const b = ball.b; for (const o of yard.balls || []) bump(o); if (!b) return; if (b.carry === 'nose') juggled(dt); else if (b.carry === 'feet') dribbled(dt); else if (b.carry === 'mouth') { ball.slip.multiplyScalar(Math.exp(-dt*20)); head.getWorldQuaternion(tq); tmp.set(0, -.01, .055).applyQuaternion(tq); ball.p.copy(bite).add(ball.slip).add(tmp); b.x = ball.p.x; b.y = ball.p.y; b.z = ball.p.z; b.vx = b.vy = 0; b.mesh.quaternion.copy(tq).multiply(ball.turn); } }
 
 const pet = {
   root, me, act, name: '', says: '', saysFor: 0, met: false, F, E, C, S, P, ball, Q,
@@ -1817,7 +1828,7 @@ function arch() {
 /* the bowls are solid for its head: every spot on the chin, cheeks and jaw is kept on top of rim, wall and floor */
 const chins = (() => {
   const grab = (m, cell, keep) => { m.updateMatrix(); const p = m.geometry.attributes.position, n = m.geometry.attributes.normal, seen = new Set(), out = []; for (let i = 0; i < p.count; i++) { const v = V().fromBufferAttribute(p, i), k = v.toArray().map(q => Math.round(q/cell)).join(); if (seen.has(k) || !keep(v)) continue; seen.add(k); out.push(v.addScaledVector(tmp.fromBufferAttribute(n, i), .012).applyMatrix4(m.matrix)); } return out; };
-  return { face: grab(furred.find(m => m.parent === head), .06, v => v.y < .16 && v.z > -.35), jaw: grab(furred.find(m => m.parent === mouth), .04, () => true) };
+  return { skull: [...grab(furred.find(m => m.parent === head), .09, v => v.z > .05), noseAt.clone().add(V(0, .012, .06))], face: grab(furred.find(m => m.parent === head), .06, v => v.y < .16 && v.z > -.35), jaw: grab(furred.find(m => m.parent === mouth), .04, () => true) };
 })();
 const hill = r => r < BOWL.r0 - .03 ? BOWL.low : r < BOWL.in ? lerp(BOWL.low, BOWL.rim, clamp((r - BOWL.r0 + .03)/(BOWL.in - BOWL.r0 + .03))) : r < BOWL.out ? BOWL.rim : r < BOWL.foot ? lerp(BOWL.rim, 0, (r - BOWL.out)/(BOWL.foot - BOWL.out)) : 0, cp = V(), jm = new THREE.Matrix4();
 function sunk() {                                                 // how deep the head would be inside a bowl
@@ -1864,9 +1875,10 @@ function tick(dt) {
   me.rise = ease(me.rise, me.wantRear, 5, dt); me.rear = Math.max(me.rise, P.lift); me.sky = ease(me.sky, me.wantSky, 7, dt); me.wave = ease(me.wave, me.wantWave, 9, dt); me.face = ease(me.face, me.wantFace, 5, dt); me.wavePhase = me.wave > .02 ? me.wavePhase + dt*11 : 0;
   me.h = wrap(me.h + me.turn*dt); me.x = clamp(me.x + Math.sin(me.h)*me.v*dt, -yard.half + .4, yard.half - .4); me.z += Math.cos(me.h)*me.v*dt;
   if (act.name === 'foot' || act.name === 'ball' || act.name === 'pet') { const g = yard.goal, deep = (me.x - g.x)*g.F; if (deep > 0 && deep < 1.6 && Math.abs(me.z) < 1.1) me.x -= g.F*Math.min(deep, dt*4.5); }          // the net gives, and gently pushes it back out
+  { const c = Math.cos(me.h), lim = .66 - .22 - .40*Math.max(0, c) - .10*Math.abs(Math.sin(me.h)) - .30*me.bow*Math.max(0, c); if (me.z > lim) me.z -= Math.min(me.z - lim, dt*6); }          // the front of the floor: its paws stay on the base line
   me.dip = ease(me.dip, me.wantDip, 11, dt); me.curl = ease(me.curl, me.wantCurl || clamp(me.turn*.05, -.3, .3)*up, 7, dt);
   me.pace = ease(me.pace || 0, me.side || 0, 10, dt); me.side = 0; const speed = Math.max(Math.abs(me.v), me.pace), stride = Math.max(ss(0, 1.5, speed), up*clamp(Math.abs(me.turn)*.09, 0, .4)), gallop = ss(1.9, 3, speed);
-  me.gait += dt*(6.5 + speed*3.1)*(me.v < -.05 ? -1 : 1)*ss(0, .1, stride);
+  me.gait += dt*(6.5 + speed*3.1)*(me.v < -.05 || me.back ? -1 : 1)*ss(0, .1, stride); me.back = false;
   happy = ease(happy, joy > 0 ? Math.max(ss(2, 1.5, patAge), ss(.55, .85, Math.sin(now*1.25))*ss(.4, 1, joy)) : 0, 9, dt); if (me.grin) happy = Math.max(happy, ease(happy, 1, 12, dt));
 
   // follow the pointer, otherwise glance around

@@ -81,7 +81,8 @@ const $ = id => document.getElementById(id), body = document.body, world = new W
 let now = { base: 90, size: 200, things: null, climb: false, name: '' }, before = null, dock = 0, saved = false, step = 'rest', drag = null, whole = false, lifted = -1, served = false; let tab = 'home'; const doing = n => step === n || step === 'all' && tab === 'home', PACK = N + 2, PUP = N + 3;          // step: 'rest', 'base' and then 'place' the first time, 'all' for the settings later on
 
 /* base: points up from the bottom edge. size: how tall the home is, in points; everything else keeps its proportion to it. things: where each one stands, in units from the middle. climb: whether the steps are there */
-const scale = size => size/world.tall, limits = () => { const wide = innerWidth/world.wide*world.tall; return { size: [Math.min(90, wide), Math.min(wide, innerHeight*.62)], base: [0, innerHeight*.55] }; };
+const LOW = 8;          // at the very bottom the floor keeps this much room, so that no paw is cut off by the edge of the screen
+const scale = size => size/world.tall, limits = () => { const wide = innerWidth/world.wide*world.tall; return { size: [Math.min(90, wide), Math.min(wide, innerHeight*.62)], base: [LOW, innerHeight*.55] }; };
 const tidy = s => { const l = limits(), base = clamp(s.base, ...l.base); return { ...s, base, size: clamp(s.size, l.size[0], Math.min(l.size[1], innerHeight - 40 - base)) }; };
 const s = new Springs({ base: 0, size: 200, x0: 0, x1: 0, x2: 0, x3: 0, lift: 0 }, a => { arrange(a); wake(); }).tune('base', 420, 38).tune('size', 260, 32).tune('lift', 330, 17); for (let i = 0; i < N; i++) s.tune('x' + i, 420, 38);
 function arrange(a) {
@@ -137,7 +138,7 @@ function move(to, instantly, held = -1) {
   // the card steps aside when the roof comes up to it
   const mid = xs[1]*scale(now.size), close = now.base + now.size + 40 > innerHeight - 64 - $('card').offsetHeight && Math.abs(mid) < 250 + world.home.r*scale(now.size);
   $('card').style.setProperty('--aside', (close ? (mid > 0 ? -1 : 1)*(innerWidth/2 - 234) : 0) + 'px');
-  const onDock = dock > 0 && Math.abs(now.base - dock) < 1; $('where').textContent = onDock ? 'On top of the Dock' : now.base < 1 ? 'Bottom of the screen' : `${Math.round(now.base)} pt high`;
+  const onDock = dock > 0 && Math.abs(now.base - dock) < 1; $('where').textContent = onDock ? 'On top of the Dock' : now.base < LOW + 1 ? 'Bottom of the screen' : `${Math.round(now.base)} pt high`;
   $('knob').setAttribute('aria-valuenow', Math.round(now.base)); $('knob').setAttribute('aria-valuetext', $('where').textContent);
 }
 function go(n) {
@@ -168,7 +169,7 @@ const finish = keep => {
 $('next').onclick = () => step === 'base' ? go('place') : finish(true);
 $('back').onclick = () => step === 'all' ? finish(false) : go('base'); $('quit').onclick = () => tell('quit');
 
-const magnet = b => dock > 0 && Math.abs(b - dock) < 9 ? dock : b < 9 ? 0 : b;
+const magnet = b => dock > 0 && Math.abs(b - dock) < 9 ? dock : b < 15 ? LOW : b;
 function press(e, more) { if (e.button) return; e.preventDefault(); e.stopPropagation(); drag = { x: e.clientX, y: e.clientY, from: { ...now }, ...more }; cover(true); body.classList.add('dragging'); e.target.setPointerCapture(e.pointerId); wake(); }
 $('base').onpointerdown = e => { if (doing('base')) { press(e, { base: true }); $('knob').focus({ preventScroll: true }); } };
 $('knob').onpointerdown = e => { press(e, { base: true }); $('knob').focus({ preventScroll: true }); };
