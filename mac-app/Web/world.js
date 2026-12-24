@@ -140,7 +140,7 @@ export class World {
       if (b.x < b.r - wall) this.hit(b, 1, 0, b.r - wall - b.x, .8); else if (b.x > wall - b.r) this.hit(b, -1, 0, b.x - wall + b.r, .8); const roof = this.roof(b.r); if (b.y > roof) this.hit(b, 0, -1, b.y - roof, .8);
       if (!b.hold && this.deep(b) > b.r*.05) { b.stuck += dt; if (b.stuck > .05) this.leave(b); } else b.stuck = 0;
       b.on = on; if (floor && !b.hold) { const k = Math.exp(-dt*b.drag*2.2), v = Math.hypot(b.vx, b.vy), stop = v < .25 ? Math.exp(-dt*3) : 1; b.vx *= k*stop; b.spin *= k*stop; }
-      b.mesh.quaternion.premultiply(roll.setFromAxisAngle(out, -b.spin*dt));
+      if (b.hold || !low(b)) b.mesh.quaternion.premultiply(roll.setFromAxisAngle(out, -b.spin*dt));
       if (b.hold || !(floor || on) || Math.hypot(b.x - b.sx, b.y - b.sy) > .012) { b.still = 0; b.sx = b.x; b.sy = b.y; } else b.still += dt;          // at rest: has not gone anywhere for a while
       if (b.still > .6) { b.idle = true; b.vx = b.vy = b.spin = 0; }
     }
@@ -148,6 +148,13 @@ export class World {
     if (d < R && d > 1e-6 && !(p.idle && q.idle) && !p.carry && !q.carry) {
       const nx = dx/d, ny = dy/d, M = p.m + q.m, v = (q.vx - p.vx)*nx + (q.vy - p.vy)*ny, a = (R - d)*q.m/M, c = (R - d)*p.m/M; p.x -= nx*a; p.y -= ny*a; q.x += nx*c; q.y += ny*c;
       if (v < 0) { const j = -1.6*v/M; p.vx -= nx*j*q.m; p.vy -= ny*j*q.m; q.vx += nx*j*p.m; q.vy += ny*j*p.m; } for (const b of [p, q]) if (b.idle && Math.hypot(b.vx, b.vy) > .02) { b.idle = false; b.still = 0; b.home = false; }
+    }
+  }
+  /* on the floor a ball turns by exactly the way it has gone, whoever or whatever moved it: it can never slide */
+  turnBalls() {
+    for (const b of this.balls) {
+      const dx = b.x - (b.px ?? b.x), dz = b.z - (b.pz ?? b.z), d = Math.hypot(dx, dz); b.px = b.x; b.pz = b.z; if (d < 1e-6 || d > .6 || b.hold || b.free || b.home && b.idle || b.carry && b.carry !== 'feet' || !low(b)) continue;
+      b.mesh.quaternion.premultiply(roll.setFromAxisAngle(along.set(dz/d, 0, -dx/d), d/b.r)); if (b.carry || Math.abs(b.vx) > .05) b.spin = b.vx/b.r;
     }
   }
   /* everything solid of one thing that a ball at x, y touches: tell(nx, ny, how deep, what, thing, where) */
@@ -174,7 +181,7 @@ export class World {
     if (!to) to = [clamp(b.x, -wall, wall), this.roof(b.r)]; b.free = { from: [b.x, b.y], to, t: 0, time: .32 + Math.min(.5, Math.abs(to[0] - b.x)*.09) }; b.vx = b.vy = 0; b.on = null; b.still = 0;
   }
   fly(b, dt) {
-    const f = b.free; f.t = Math.min(1, f.t + dt/f.time); const k = f.t*f.t*(3 - 2*f.t), x = f.from[0] + (f.to[0] - f.from[0])*k; b.spin = -(x - b.x)/dt/b.r; b.x = x; b.y = f.from[1] + (f.to[1] - f.from[1])*k + Math.sin(f.t*Math.PI)*.45; b.out = Math.min(1, f.t*5, (1 - f.t)*5);
+    const f = b.free; f.t = Math.min(1, f.t + dt/f.time); const k = f.t*f.t*(3 - 2*f.t), x = f.from[0] + (f.to[0] - f.from[0])*k; b.spin = (x - b.x)/dt/b.r; b.x = x; b.y = f.from[1] + (f.to[1] - f.from[1])*k + Math.sin(f.t*Math.PI)*.45; b.out = Math.min(1, f.t*5, (1 - f.t)*5);
     b.mesh.quaternion.premultiply(roll.setFromAxisAngle(out, -b.spin*dt)); if (f.t === 1) { b.free = null; b.out = 0; b.spin = 0; b.sx = b.x; b.sy = b.y; }
   }
   /* pours food into the bowl */
@@ -200,7 +207,7 @@ export class World {
   tick(dt) {
     this.last = Math.min(this.last + dt, .06); while (this.last >= 1/300) { this.step(1/300); this.last -= 1/300; }
     const s = this.swing; if (s.t < 2.3) { s.t += dt; sway(this.nets, s.hit, s.force, s.t); }
-    const pet = this.pet; if (pet && this.pop === 1 && !this.away) { this.lay(); pet.tick(dt); }
+    const pet = this.pet; if (pet && this.pop === 1 && !this.away) { this.lay(); pet.tick(dt); } this.turnBalls();
     const pouring = this.food.tick(dt); let turning = false; { const c = this.climb, to = c.off ? 0 : 1; if (c.size !== to) { turning = true; c.size += Math.sign(to - c.size)*Math.min(Math.abs(to - c.size), dt*5); } } for (const t of this.things) if (t.turn !== t.flip) { turning = true; t.turn += Math.sign(t.flip - t.turn)*Math.min(Math.abs(t.flip - t.turn), dt*8); if (t === this.goal) for (const b of this.balls) if (b.home) b.x = t.x + b.spot*t.turn; }
     this.moving = pouring || turning || this.balls.some(b => !b.idle && !b.carry); return pet && !this.away || pouring || turning || s.t < 2.3 || this.balls.some(b => !b.idle);
   }
@@ -237,4 +244,4 @@ export class World {
     this.renderer.render(this.scene, this.camera);
   }
 }
-const spotAt = V(), roll = new THREE.Quaternion(), out = V(0, 0, 1);
+const spotAt = V(), roll = new THREE.Quaternion(), out = V(0, 0, 1), along = V(), low = b => b.y < b.r + .03;
