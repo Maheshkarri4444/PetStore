@@ -79,13 +79,12 @@ const wood = (dark, light, boards, { lap = false, seed = 0, tint = .16, ...o } =
 };
 const walls = wood('#7a4f2c', '#c99c68', 8, { lap: true, bumpScale: 4 });          // only inside the home
 const lum = 'float g = dot(c, vec3(.30, .59, .11));';
-const siding = aged(timber('#7f5230', '#d9ae7c', 1024, { bumpScale: 3, vertexColors: true }), lum + `
+const siding = aged(timber('#b27a45', '#f6d09a', 1024, { bumpScale: 3, vertexColors: true }), lum + `
   float bd = fract(vMapUv.y*4.); c *= (1. - .74*smoothstep(.54, .80, bd))*(1. - .45*smoothstep(.085, .052, bd));          // each board lies in the shade of the one above it
-  float w = fb(vO*vec3(1.3, 2.1, 1.3) + 3.), low = smoothstep(.62, .0, vO.y + (fb(vO*vec3(5., 2., 5.)) - .5)*.55); c = mix(c, g*vec3(1.06, .99, .90), .10 + .38*smoothstep(.45, .8, w));          // the sun has bleached it here and there
-  c = mix(c, c*vec3(.50, .45, .40), low*.62); float eaves = 3.0 - 1.2*abs(vO.x)/1.35 - vO.y; c *= 1. - .50*smoothstep(.42, .0, eaves) ; c *= 1. - .16*smoothstep(.55, .85, fb(vec3(vO.x*7., vO.y*.7, vO.z*7.)));`);          // rain has run down the boards, mud splashed up from the ground, and it is dark under the roof
+  float eaves = 3.0 - 1.2*abs(vO.x)/1.35 - vO.y; c *= 1. - .34*smoothstep(.36, .0, eaves); c *= .95 + .10*fb(vO*2.1); c *= 1. - .16*smoothstep(.16, .0, vO.y);`);          // freshly oiled: only the shade under the roof and close to the ground
 const oak = aged(timber('#7b4d29', '#d8ad78', 1024, { bumpScale: 2.2, vertexColors: true, clearcoat: .10, clearcoatRoughness: .55 }), `c *= .90 + .22*fb(vO*3.1); c *= mix(vec3(.62, .57, .52), vec3(1.), smoothstep(-.02, .22, vO.y + (fb(vO*9.) - .5)*.16));`);
-const trim = (() => { const P = rgb('#e9e3d5'), W = rgb('#a58a6a'); const m = grow(512, 512, (u, v) => { const brush = noise(u*6, v*230, 6, 1e6), n = cloud(u*5, v*5, 5, 5), chip = ss(.785, .815, .7*cloud(u*13, v*26, 13, 26) + .3*noise(u*90, v*90, 90, 90)), crack = ss(.94, .97, noise(u*5 + 3, v*120, 5, 120))*ss(.5, .65, n), k = .90 + .05*brush + .10*n; return [P.map((c, i) => lerp(c*k*(i === 2 ? .97 + .03*n : 1), W[i]*(.7 + .5*brush), chip)*(1 - .45*crack)), .62 + .13*brush - .35*chip - .3*crack, .46 + .22*brush + .3*chip]; }, { bumpScale: 1.6, vertexColors: true });
-  return aged(m, `float low = smoothstep(.50, .0, vO.y + (fb(vO*vec3(6., 2.5, 6.)) - .5)*.5); c = mix(c, c*vec3(.62, .55, .46), low*.60); c *= .90 + .16*fb(vO*2.3);`); })();
+const trim = (() => { const P = rgb('#ffffff'); const m = grow(512, 512, (u, v) => { const brush = noise(u*6, v*230, 6, 1e6), n = cloud(u*5, v*5, 5, 5), k = .965 + .02*brush + .025*n; return [P.map(c => c*k), .62 + .10*brush, .40 + .14*brush]; }, { bumpScale: 1.6, vertexColors: true });
+  return aged(m, `c *= .97 + .05*fb(vO*2.3); c *= 1. - .14*smoothstep(.14, .0, vO.y);`); })();
 /* loops of wool: carpet on the steps, and the bed */
 const wool = (a, b, n, o = {}) => { const A = rgb(a), B = rgb(b); return grow(512, 512, (u, v) => { const X = u*n, Y = v*n + (Math.floor(X) % 2)*.5, dx = X - Math.floor(X) - .5, dy = Y - Math.floor(Y) - .5, h = clamp(1 - (dx*dx + dy*dy)*3.4), r = hash(Math.floor(X), Math.floor(Y) % n), t = clamp(.25 + .6*h + .35*(r - .5) + .3*(cloud(u*5, v*5, 5, 5) - .5)); return [A.map((c, i) => lerp(c, B[i], t)), h*(.7 + .3*r)]; }, { roughness: 1, bumpScale: 5, sheen: .5, sheenRoughness: .7, sheenColor: '#fff4e2', ...o }); };
 /* what everything mirrors: a bright soft window on the upper left, open sky, a warm floor */
@@ -141,10 +140,9 @@ export function home(den) {
   white.push(sawn(new THREE.ExtrudeGeometry(rim, { depth: .05, bevelEnabled: true, bevelSize: .014, bevelThickness: .014, bevelSegments: 3 }), 1, 0).translate(0, 0, d/2 + .012)); add(joined(white), trim, den);
   add(joined([sawn(new RoundedBoxGeometry(r*2 + .02, .055, .20, 2, .012), 0, 2, [.80, .76, .72]).translate(0, .030, d/2 - .02)]), oak, den);          // a worn sill in the doorway
   // roof: hand split shingles, each with its own colour, width and tilt
-  const slope = Math.atan2(peak - eave, X), long = Math.hypot(X, peak - eave) + .34, rows = 9, deep = d + .5, q = long/rows, reds = ['#9a5140', '#7d4236', '#a9604b', '#8b4a3b', '#6d3a31', '#94594a', '#a36f5c'];
-  const shakes = side => aged(timber('#8c847d', '#fbf7f2', 512, { bumpScale: 5 }), `float down = .5 + vL.x*(${side.toFixed(1)}), w = fb(vO*vec3(1.6, 1., 1.6) + 7.), g = dot(c, vec3(.3, .59, .11));
-      c = mix(c, g*vec3(1.16, 1.08, 1.0), .16 + .34*smoothstep(.4, .75, w)); c *= mix(.42, 1., smoothstep(.10, .44, down)); c *= 1. + .16*smoothstep(.80, .97, down); c *= .78 + .44*fb(vO*vec3(4., 1., 13.));
-      float moss = smoothstep(.60, .74, fb(vO*vec3(2.6, 1., 2.6) + 20.))*smoothstep(.25, .5, down); c = mix(c, vec3(.155, .175, .070)*(.7 + .8*n3(vO*60.)), moss*.55);`,
+  const slope = Math.atan2(peak - eave, X), long = Math.hypot(X, peak - eave) + .34, rows = 9, deep = d + .5, q = long/rows, reds = ['#b5402b', '#a83824', '#bd4830', '#af3d28', '#a03421', '#b84430', '#c14e36'];
+  const shakes = side => aged(timber('#8c847d', '#fbf7f2', 512, { bumpScale: 5 }), `float down = .5 + vL.x*(${side.toFixed(1)}), g = dot(c, vec3(.3, .59, .11));
+      c *= 1.10; c *= mix(.58, 1., smoothstep(.10, .44, down)); c *= 1. + .16*smoothstep(.80, .97, down); c *= .88 + .24*fb(vO*vec3(4., 1., 13.));`,
       `{ float a = fract(instanceMatrix[3][0]*3.71 + instanceMatrix[3][2]*5.37), b = floor(4.*fract(instanceMatrix[3][2]*7.77 + instanceMatrix[3][0]*2.3)); vMapUv = vec2(uv.x*.20 + a, (b + .08 + uv.y*.84)/4.); vBumpMapUv = vMapUv; vRoughnessMapUv = vMapUv; }`), slates = { 1: shakes(1), [-1]: shakes(-1) }, shake = timber('#8c847d', '#fbf7f2', 256, { bumpScale: 3 }), under = new THREE.MeshPhysicalMaterial({ color: '#3b2018', roughness: .9 }), many = [], o3 = new THREE.Object3D(), col = new THREE.Color();
   let seed = 23; const rn = () => (seed = seed*16807 % 2147483647)/2147483647;
   for (const s of [-1, 1]) {
