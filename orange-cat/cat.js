@@ -385,7 +385,7 @@ function tick(dt) {
   // legs
   for (const L of limbs) {
     const P = hang(L.s*L.D.piv[0], L.D.piv[1], L.D.piv[2], V()), up4 = (1 - sit)*(1 - lie); let x = L.x, z = L.z, y = L.y, free = null; const back = L.back*up4; let foot = L.tip + back*(L.hind ? 1.25 : 0), toes = L.tip + Math.max(0, back - .06)*.8*(1 - air); const lift = Math.sin(Math.PI*sit)*(1 - lie);
-    if (L.hind) { P.x += L.s*(.050*lie + .072*sit); x = lerp(lerp(x, L.s*.292, sit), L.s*.215, lie); z = lerp(lerp(z, .035, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; P.z -= back*.12; }
+    if (L.hind) { P.x += L.s*(.050*lie + .058*sit); x = lerp(lerp(x, L.s*.270, sit), L.s*.215, lie); z = lerp(lerp(z, .035, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; P.z -= back*.12; }
     else {
       P.z -= back*.26; y += Math.sin(Math.PI*clamp(me.bow))*.03; P.y -= .100*sit*(1 - arm*.75*(L.s < 0 ? 1 : 0)); P.x -= L.s*.022*sit; x = lerp(lerp(x, L.s*.110, sit), L.s*.085, lie); z = lerp(lerp(z, .262, sit), .560, lie); y += Math.sin(Math.PI*me.lie)*.03;
       if (L.s < 0 && arm > .001) { free = { k: arm, e: [-2.72, -.08, 1.20, .62 + sway*.10] }; P.x -= .070*arm; P.y += .060*arm; P.z -= .030*arm; }          // the arm goes up in one straight line, the pads to you, and only sways a little
@@ -408,7 +408,7 @@ function tick(dt) {
       p.z += (1 - free)*q**3*idle*.018*Math.sin(now*1.1); }, root, me.h, dt); }
   cat.updateMatrixWorld(true); const O = shared.uOcc.value, put = (i, m, x, y, z, r) => { wp.set(x, y, z); m.localToWorld(wp); O[i].set(wp.x, wp.y, wp.z, r); }, putB = (i, y, z, r) => { hang(0, y, z, wp); rig.localToWorld(wp); O[i].set(wp.x, wp.y, wp.z, r); };
   put(0, skull, 0, -.02, 0, .30*HS); putB(1, .57, .11, .185); putB(2, .56, -.14, .170); putB(3, .56, -.37, .185);
-  limbs.forEach((L, i) => { put(4 + i, L.g, 0, -.10, 0, .066); if (L.hind || arm < .3) { const X = L.hind ? L.s*lerp(.292, .215, lie) : L.s*.110, Z = L.hind ? lerp(.02, -.205, lie) : lerp(.262, .56, lie); tq.set(L.at.x, .038 + me.y, L.at.z); rig.localToWorld(wp.set(X, .038, Z)); tq.lerp(wp, Math.max(sit, lie)); O[8 + i].set(tq.x, tq.y + L.y, tq.z, .058); } else O[8 + i].w = 0; });
+  limbs.forEach((L, i) => { put(4 + i, L.g, 0, -.10, 0, .066); if (L.hind || arm < .3) { const X = L.hind ? L.s*lerp(.270, .215, lie) : L.s*.110, Z = L.hind ? lerp(.02, -.205, lie) : lerp(.262, .56, lie); tq.set(L.at.x, .038 + me.y, L.at.z); rig.localToWorld(wp.set(X, .038, Z)); tq.lerp(wp, Math.max(sit, lie)); O[8 + i].set(tq.x, tq.y + L.y, tq.z, .058); } else O[8 + i].w = 0; });
 }
 
 /* ------------------------------------------------------------- interaction */
