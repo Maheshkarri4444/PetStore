@@ -160,7 +160,7 @@ function furry(parent, shape, style, { dense = 34000, lock = .045, u = moves() }
 const C = Object.fromEntries(Object.entries({ orange: '#cf7427', light: '#e79f55', stripe: '#a9561a', cream: '#f5dfbf', white: '#f1e4d2', pink: '#e6a298', ear: '#eeb0a2', skin: '#b87440', plush: '#ecd3d3' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const wave = (x, sharp = .32) => ss(.5 - sharp, .5 + sharp, .5 + .5*Math.sin(x));
 const flow = (p, f, a, out) => { out.x += (noise(p.x*f + 11, p.y*f, p.z*f) - .5)*a; out.y += (noise(p.x*f, p.y*f + 23, p.z*f) - .5)*a; out.z += (noise(p.x*f, p.y*f, p.z*f + 37) - .5)*a; };          // the coat does not lie perfectly
-const cat = new THREE.Group(), headG = new THREE.Group(), rig = new THREE.Group(), skull = new THREE.Group(); scene.add(cat); cat.add(rig); rig.add(headG); headG.add(skull); const HS = .635; skull.scale.setScalar(HS); skull.position.set(0, .125, .085);
+const cat = new THREE.Group(), headG = new THREE.Group(), rig = new THREE.Group(), skull = new THREE.Group(); scene.add(cat); cat.add(rig); rig.add(headG); headG.add(skull); const HS = .595; skull.scale.setScalar(HS); skull.position.set(0, .125, .085);
 
 /* ---- head: a kitten's skull with a high forehead, the face low in it, broad whisker pads and ears at its sides ---- */
 const lipY = x => { const a = Math.min(1, Math.abs(x)/FACE.mw); return FACE.lip - .017*Math.sin(Math.PI*.8*Math.pow(a, .9)) + .004*a*a; };
@@ -241,7 +241,7 @@ const trunkF = furry(trunk, { sdf: bodySDF, lo: [-.32, .27, -.69], hi: [.32, 1.0
   const { x, y, z } = p, X = Math.abs(x), k = noise(x*7 + 3, y*7, z*7), k2 = noise(x*17, y*17 + 9, z*17), under = ss(.10, -.55, n.y), front = ss(.10, .26, z), bib = ss(.11, -.05, X - lerp(.07, .13, ss(.45, .75, y)) + (k - .5)*.12)*Math.max(front*ss(.92, .78, y), under), belly = under*ss(.20, .10, X + (k - .5)*.1);
   const pale = Math.max(bib*.70, belly*.7), st = wave(z*25 + Math.sin(y*9)*1.1 + (k - .5)*4, .42)*ss(-.35, .1, n.y)*(1 - pale)*(1 - front*.7), ruff = ss(.08, .24, z)*ss(.40, .56, y);
   o.col.copy(C.orange).lerp(C.light, clamp(.65*k + .4*(k2 - .3) + .3*under + .3*ruff)).lerp(C.stripe, clamp(st*.55 + ss(.07, .02, X)*ss(.3, .8, n.y)*.35)).lerp(C.cream, pale);
-  o.comb.set(x*.9, -.55 - .4*under, -.85); if (front > 0) o.comb.lerp(V(x*1.3, -1, .10), front); flow(p, 6, 1.15, o.comb); o.len = lerp(lerp(.112, .078, under), .185, ruff)*lerp(.72, 1.28, k2); o.len *= lerp(1, ss(.90, .78, y), ss(.20, .30, z)); o.len *= lerp(1, .22, ss(.62, .72, y)*ss(.22, .34, z)*ss(.17, .11, X)); if (o.len < .02) o.len = 0; o.skin = V2(o.col, .35); o.fall = .20;
+  o.comb.set(x*.9, -.55 - .4*under, -.85); if (front > 0) o.comb.lerp(V(x*1.3, -1, .10), front); flow(p, 6, 1.15, o.comb); o.len = lerp(lerp(.112, .078, under), .066, ss(.02, .20, z)*ss(.95, .45, n.y))*lerp(.78, 1.20, k2); o.len *= lerp(1, ss(.90, .78, y), ss(.20, .30, z)); o.len *= lerp(1, .22, ss(.62, .72, y)*ss(.22, .34, z)*ss(.17, .11, X)); if (o.len < .02) o.len = 0; o.skin = V2(o.col, .35); o.fall = .20;
 }, { dense: 52000, lock: .062 }), bodyU = trunkF.u; bodyU.uSpine.value.set(.57, 0, 0, .30);
 
 /* ---- legs: each hangs from its pivot; elbow and wrist, or knee, hock and toes, bend the skin ---- */
@@ -255,7 +255,7 @@ const limbs = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([s, hind], i) => {
   const D = hind ? HIND : FORE, g = new THREE.Group(); g.rotation.order = 'ZYX'; rig.add(g); const u = moves(); u.uJ1.value.set(D.A[0], D.A[1], 0, hind ? .062 : .070); u.uJ2.value.set(D.B[0], D.B[1], 0, hind ? .040 : .045); if (hind) u.uJ3.value.set(D.T[0], D.T[1], 0, .032);
   const f = furry(g, { sdf: hind ? hindSDF : foreSDF, lo: [-.15, -.55, -.20], hi: [.15, .18, .21], h: hind ? .0125 : .0092 }, (p, n, o) => {
     const { x, y, z } = p, k = noise(x*9 + i*3, y*9, z*9), k2 = noise(x*22, y*22 + i, z*22), low = D.sole[0], sock = ss(low + .13, low + .05, y + (k - .5)*.08)*.75, inner = ss(.2, .7, -n.x*s)*ss(.0, -.12, y)*.6; o.col.copy(C.orange).lerp(C.light, clamp(.65*k + .4*(k2 - .25))).lerp(C.stripe, wave((hind && y > -.14 ? Math.hypot(y - .10, z + .05)*36 : y*42) + (k - .5)*3)*.55*(1 - sock)).lerp(C.cream, Math.max(sock, inner));
-    o.len = lerp(.044, .112, ss(-.36, .0, y))*lerp(.75, 1.25, k2); if (z < 0 && y > low + .10) o.len *= 1.25; o.len = lerp(o.len, .027, ss(low + .10, low + .03, y)); o.comb.set(x*1.5, -1, hind ? -.35 : -.15); if (y < low + .055) o.comb.lerp(V(x*4, -.25, 1), ss(low + .055, low + .015, y)); flow(p, 9, .7*(1 - sock), o.comb); o.fall = .1; const pad = padAt(x, y, z, D); if (pad < .0030) { o.len = 0; o.bare = .6; o.col.copy(C.pink); } else { o.len *= ss(.002, .014, pad); o.skin = V2(o.col, .25); }
+    o.len = lerp(.044, .112, ss(-.36, .0, y))*lerp(.75, 1.25, k2); if (z < 0 && y > low + .10) o.len *= hind ? 1.25 : 1.1; if (!hind) { const top = ss(-.17, -.02, y); o.len *= lerp(1, .30, top); o.col.lerp(C.light, .5*top); } o.len = lerp(o.len, .027, ss(low + .10, low + .03, y)); o.comb.set(x*1.5, -1, hind ? -.35 : -.15); if (y < low + .055) o.comb.lerp(V(x*4, -.25, 1), ss(low + .055, low + .015, y)); flow(p, 9, .7*(1 - sock), o.comb); o.fall = .1; const pad = padAt(x, y, z, D); if (pad < .0030) { o.len = 0; o.bare = .6; o.col.copy(C.pink); } else { o.len *= ss(.002, .014, pad); o.skin = V2(o.col, .25); }
     if (z > D.sole[1] + .058 && y < low + .06 && Math.min(...[-.033, 0, .033].map(a => Math.abs(x - a))) < .0030) { o.col.lerp(C.stripe, .5); o.len *= .5; }
   }, { dense: 50000, lock: .042, u });
   const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), ang = (a, b) => Math.atan2(-(b[1] - a[1]), -(b[0] - a[0])), O = [0, 0];
@@ -344,7 +344,7 @@ function tick(dt) {
     if (L.hind) { P.x += L.s*(.050*lie + .055*sit); x = lerp(lerp(x, L.s*.225, sit), L.s*.215, lie); z = lerp(lerp(z, .075, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; }
     else {
       P.y -= .100*sit*(1 - arm*.75*(L.s < 0 ? 1 : 0)); P.x -= L.s*.022*sit; x = lerp(lerp(x, L.s*.080, sit), L.s*.085, lie); z = lerp(lerp(z, .235, sit), .560, lie); y += Math.sin(Math.PI*me.lie)*.03;
-      if (L.s < 0 && arm > .001) { free = { k: arm, e: [-2.72, -.08, 1.20, .62 + sway*.10] }; P.x -= .070*arm; P.z += .030*arm; }          // the arm goes up in one straight line, the pads to you, and only sways a little
+      if (L.s < 0 && arm > .001) { free = { k: arm, e: [-2.72, -.08, 1.20, .62 + sway*.10] }; P.x -= .070*arm; P.y += .060*arm; P.z -= .030*arm; }          // the arm goes up in one straight line, the pads to you, and only sways a little
     }
     plant(L, P, x, y, z, foot, toes, free);
   }
