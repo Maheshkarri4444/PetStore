@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orange cat</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9dbea; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #ddd6cf; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; visibility: hidden; }
   canvas.ready { visibility: visible; }
   canvas:active { cursor: grabbing; }
-  canvas:focus-visible { box-shadow: inset 0 0 0 4px #1d3a52; }
-  #wait { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none; color: #1d3a52; font: 600 16px/1.4 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
+  canvas:focus-visible { box-shadow: inset 0 0 0 4px #4a2f20; }
+  #wait { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none; color: #4a2f20; font: 600 16px/1.4 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
   #moves { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); padding: 0 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; pointer-events: none; }
   #moves button {
     pointer-events: auto; min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; cursor: pointer; font: 600 16px/1 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
-    color: #1d3a52; background: #f3faf9; box-shadow: 0 1px 2px #1d3a5233, 0 4px 14px #1d3a521f; transition: background .2s, color .2s, transform .12s;
+    color: #4a2f20; background: #f3faf9; box-shadow: 0 1px 2px #4a2f2033, 0 4px 14px #4a2f201f; transition: background .2s, color .2s, transform .12s;
   }
   #moves button:hover { background: #fff; }
   #moves button:active { transform: scale(.96); }
-  #moves button[aria-pressed=true] { background: #1d3a52; color: #fff; }
-  #moves button:focus-visible { outline: 3px solid #1d3a52; outline-offset: 3px; }
+  #moves button[aria-pressed=true] { background: #4a2f20; color: #fff; }
+  #moves button:focus-visible { outline: 3px solid #4a2f20; outline-offset: 3px; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -29,7 +29,7 @@
 </script>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="A cute, fluffy orange tabby cat, sitting. It can wave its paw and meow."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="A cute, fluffy orange tabby cat, lying down with its paws in front, looking at you. It can wave its paw and meow."></canvas>
 <p id="wait">Brushing the cat…</p>
 <div id="moves" role="group" aria-label="Things the cat can do">
   <button type="button" data-do="hi" aria-pressed="false">Say hi</button>
