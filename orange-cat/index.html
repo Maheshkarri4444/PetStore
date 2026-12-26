@@ -20,6 +20,7 @@
   #moves button:active { transform: scale(.96); }
   #moves button[aria-pressed=true] { background: #4a2f20; color: #fff; }
   #moves button:focus-visible { outline: 3px solid #4a2f20; outline-offset: 3px; }
+  #moves button:disabled { opacity: .42; cursor: default; box-shadow: none; transform: none; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -29,9 +30,10 @@
 </script>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="A cute, fluffy orange tabby cat, lying down with its paws in front, looking at you. It can wave its paw and meow."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="A cute, fluffy orange tabby cat, standing and looking at you. It can lie down, stand on its back legs to wave, and walk about meowing."></canvas>
 <p id="wait">Brushing the cat…</p>
 <div id="moves" role="group" aria-label="Things the cat can do">
+  <button type="button" data-do="lie" aria-pressed="false">Lay down</button>
   <button type="button" data-do="hi" aria-pressed="false">Say hi</button>
   <button type="button" data-do="meow" aria-pressed="false">Meow</button>
 </div>
