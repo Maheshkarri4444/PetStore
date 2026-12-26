@@ -109,26 +109,26 @@ const SEG = 5, strip = (() => { const p = [], i = []; for (let k = 0; k <= SEG; 
 const hairMaterial = u => new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { ...shared, ...u },
   vertexShader: `attribute vec4 iRoot, iNor, iComb, iCol, iLock; attribute vec3 iW; uniform float uTime, uPx, uBlush; varying float vT, vA; varying vec3 vC, vN, vX, vV, vS; varying vec2 vO; ${LIGHTING} ${FACES} ${MOVE}
     vec3 J, K, nb; float len;
-    vec3 hairAt(float h){ vec3 lean = iComb.xyz*(h*.70 + h*h*.60) + (J*.30 + vec3(sin(uTime*1.2 + iRoot.y*4.), 0., cos(uTime + iRoot.x*4.))*.025)*h*h;
-      vec3 q = iRoot.xyz - iNor.xyz*.003 + (iNor.xyz*h*(.66 - .36*h) + lean)*len + iLock.xyz*.50*h*h*smoothstep(.015, .08, len) + K*sin(h*4. + iNor.w*6.28)*len*.055*h; q.y -= h*h*len*iComb.w;
+    vec3 hairAt(float h){ vec3 lean = iComb.xyz*(h*.70 + h*h*.60) + (J*.27 + vec3(sin(uTime*1.2 + iRoot.y*4.), 0., cos(uTime + iRoot.x*4.))*.025)*h*h;
+      vec3 q = iRoot.xyz - iNor.xyz*.003 + (iNor.xyz*h*(.66 - .36*h) + lean)*len + iLock.xyz*.45*h*h*smoothstep(.015, .08, len) + K*sin(h*4. + iNor.w*6.28)*len*.055*h; q.y -= h*h*len*iComb.w;
       nb = normalize(iNor.xyz + iComb.xyz*.25*h - iLock.xyz*7.*h + J*.10); move(iRoot.xyz, iW, q, nb); return q; }
     void main(){ vec3 q0 = iRoot.xyz, n0 = iNor.xyz; move(iRoot.xyz, iW, q0, n0); float mouthR = uFace > .5 ? mouthD(q0) : 1.; if(uFace > .5 && (eyeD(iRoot.xyz) < .0085 || mouthD(q0) < .004)){ gl_Position = vec4(0., 0., -9., 1.); return; }
       q0 = (modelMatrix*vec4(q0, 1.)).xyz;
       if(dot(normalize(mat3(modelMatrix)*n0), normalize(cameraPosition - q0)) < -.42){ gl_Position = vec4(0., 0., -9., 1.); return; }          // on the far side: nobody sees it
       float t = position.y, s = iNor.w, s2 = iCol.w; vT = t; vC = iCol.rgb; if(uFace > .5) vC = mix(vC, vec3(1.,.27,.25), uBlush*.62*smoothstep(1.15, .1, length((vec2(abs(iRoot.x), iRoot.y) - vec2(.215, -.205))/vec2(.088, .060)))); vS = vec3(s, s2, iLock.w);
-      J = fract(vec3(s*17.3, s2*23.1, s*s2*91.7))*2. - 1.; K = normalize(cross(iNor.xyz, J) + 1e-4); if(s2 > .965) J *= 2.2;
-      len = iRoot.w*mix(.50, 1.22, s)*mix(.78, 1.16, iLock.w); if(uFace > .5 && iRoot.z > .2 && abs(iRoot.x) < .064) len *= smoothstep(.0005, .008, abs(iRoot.y - lipY(iRoot.x)))*smoothstep(-.004, .030, mouthR); vec3 d = hairAt(t + .06), p = hairAt(t); d -= p;
+      J = fract(vec3(s*17.3, s2*23.1, s*s2*91.7))*2. - 1.; K = normalize(cross(iNor.xyz, J) + 1e-4); if(s2 > .970) J *= 2.0;
+      len = iRoot.w*mix(.53, 1.195, s)*mix(.80, 1.14, iLock.w); if(uFace > .5 && iRoot.z > .2 && abs(iRoot.x) < .064) len *= smoothstep(.0005, .008, abs(iRoot.y - lipY(iRoot.x)))*smoothstep(-.004, .030, mouthR); vec3 d = hairAt(t + .06), p = hairAt(t); d -= p;
       vec4 w = modelMatrix*vec4(p, 1.); w.y = max(w.y, .004); vX = normalize(mat3(modelMatrix)*d); vN = normalize(mat3(modelMatrix)*nb); vV = cameraPosition - w.xyz; vO = occlude(w.xyz, vN);
-      if(uFace < -.5) w.y = (modelMatrix*vec4(p, 1.)).y; float wide = (uFace > .5 ? .00080 : .00100)*clamp(iRoot.w/.08, .6, 1.)*mix(.75, 1.25, s2)*(1. - pow(t, 2.2)*.92), px = uPx*length(vV)*.55; vA = clamp((wide/px*1.25 - fract(s*53.7 + s2*7.3)*.86)/.14, 0., 1.); wide = max(wide, px);
+      if(uFace < -.5) w.y = (modelMatrix*vec4(p, 1.)).y; float wide = (uFace > .5 ? .00080 : .00100)*clamp(iRoot.w/.08, .6, 1.)*mix(.75, 1.25, s2)*(1. - pow(t, 2.2)*.92), px = uPx*length(vV)*.55; vA = clamp((wide/px*1.26 - fract(s*53.7 + s2*7.3)*.82)/.18, 0., 1.); wide = max(wide, px);
       w.xyz += normalize(cross(vX, vV))*position.x*wide; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `uniform vec3 uL; uniform float uFace; varying float vT, vA; varying vec3 vC, vN, vX, vV, vS; varying vec2 vO;
-    void main(){ float r1 = fract(vS.x*37.7), r2 = fract(vS.x*71.3), tip = smoothstep(-.05, .65, vT); vec3 al = vC*mix(vec3(.58,.44,.34), vec3(1.05), tip);
-      al *= (uFace < -.5 ? mix(.93, 1.05, r1) : mix(.70, 1.16, r1))*mix(.84, 1.10, vS.z)*mix(vec3(1.), vec3(1.,.90,.76), r2*.7);
+    void main(){ float r1 = fract(vS.x*37.7), r2 = fract(vS.x*71.3), tip = smoothstep(-.05, .65, vT); vec3 al = vC*mix(vec3(.615,.48,.38), vec3(1.05), tip);
+      al *= (uFace < -.5 ? mix(.93, 1.05, r1) : mix(.74, 1.14, r1))*mix(.86, 1.09, vS.z)*mix(vec3(1.), vec3(1.,.90,.76), r2*.7);
       vec3 T = normalize(vX), N = normalize(vN), E = normalize(vV); float tl = dot(T, uL), sl = sqrt(max(0., 1. - tl*tl)), nl = dot(N, uL), wrap = clamp((nl + .42)/1.42, 0., 1.); wrap *= wrap*.35 + .65;
-      float shade = mix(.46, 1., vO.y), root = mix(.42, 1., smoothstep(0., .6, vT));
+      float shade = mix(.46, 1., vO.y), root = mix(.46, 1., smoothstep(0., .6, vT));
       vec3 c = al*(mix(vec3(.60,.49,.42), vec3(.62,.66,.71), N.y*.5 + .5)*vO.x*.86*root + vec3(1.,.93,.84)*wrap*mix(.72, 1., sl)*shade*mix(.66, 1., root)*1.04);
       vec3 H = normalize(uL + E); float h1 = dot(normalize(T + N*(-.10 + (vS.x - .5)*.22)), H), h2 = dot(normalize(T + N*(.16 + (vS.x - .5)*.25)), H), lit = smoothstep(-.15, .5, nl)*shade*root;
-      c += vec3(1.,.96,.9)*pow(max(0., 1. - h1*h1), 60.)*.07*lit + al*vec3(1.,.9,.78)*pow(max(0., 1. - h2*h2), 11.)*.32*lit;
+      c += vec3(1.,.96,.9)*pow(max(0., 1. - h1*h1), 60.)*.07*lit + al*vec3(1.,.9,.78)*pow(max(0., 1. - h2*h2), 10.)*.29*lit;
       vec3 B = normalize(vec3(.78,.5,-.62)); float tb = dot(T, B), rim = pow(1. - clamp(dot(N, E), 0., 1.), 2.4)*clamp(dot(N, B)*.6 + .45, 0., 1.); c += (al*.95 + .03)*rim*sqrt(max(0., 1. - tb*tb))*vec3(1.,.95,.88)*.80*mix(.4, 1., vO.x)*smoothstep(.1, .8, vT);
       gl_FragColor = vec4(c, vA); ${END} }` });
 
