@@ -270,7 +270,7 @@ const TL = .86, tail = furry(rig, { sdf: (x, y, z) => cap(x, y, z, 0, .02, 0, 0,
 const TAILS = {
   stand: [[0, .60, -.54], [0, .62, -.71], [0, .74, -.83], [0, .91, -.87], [0, 1.07, -.82], [0, 1.19, -.71]], run: [[0, .60, -.54], [0, .64, -.71], [0, .665, -.88], [0, .70, -1.05], [0, .78, -1.20], [0, .90, -1.32]],
   low: [[0, .60, -.54], [0, .53, -.70], [0, .47, -.86], [0, .45, -1.03], [0, .48, -1.20], [0, .55, -1.35]], chase: [[0, .60, -.54], [-.05, .54, -.69], [-.15, .47, -.81], [-.30, .42, -.86], [-.45, .40, -.80], [-.57, .43, -.68]],
-  sit: [[.02, .13, -.30], [.17, .075, -.38], [.32, .064, -.32], [.40, .060, -.17], [.41, .060, .01], [.36, .060, .17]], lie: [[0, .20, -.56], [.10, .09, -.67], [.26, .064, -.70], [.40, .060, -.61], [.45, .060, -.45], [.43, .060, -.28]] };
+  sit: [[.02, .13, -.30], [.18, .075, -.36], [.34, .064, -.32], [.47, .060, -.20], [.52, .060, -.04], [.50, .060, .13]], lie: [[0, .20, -.56], [.10, .09, -.67], [.26, .064, -.70], [.40, .060, -.61], [.45, .060, -.45], [.43, .060, -.28]] };
 const tailC = new THREE.CatmullRomCurve3(TAILS.sit.map(a => V(...a))), tT = V(), tN = V(), tA = V(), tP = TAILS.sit.map(() => V()), tD = [0, 1, 2, 3, 4].map(() => ({ d: V(), v: V(), on: false }));
 /* the pose gives each piece of the tail a direction; the piece follows it on a soft spring, looser towards the tip, so turns and stops run down the tail. Its length never changes */
 function layTail(w, move, root, h, dt) {
@@ -385,12 +385,12 @@ function tick(dt) {
   // legs
   for (const L of limbs) {
     const P = hang(L.s*L.D.piv[0], L.D.piv[1], L.D.piv[2], V()), up4 = (1 - sit)*(1 - lie); let x = L.x, z = L.z, y = L.y, free = null; const back = L.back*up4; let foot = L.tip + back*(L.hind ? 1.25 : 0), toes = L.tip + Math.max(0, back - .06)*.8*(1 - air); const lift = Math.sin(Math.PI*sit)*(1 - lie);
-    if (L.hind) { P.x += L.s*(.050*lie + .055*sit); x = lerp(lerp(x, L.s*.225, sit), L.s*.215, lie); z = lerp(lerp(z, .075, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; P.z -= back*.12; }
+    if (L.hind) { P.x += L.s*(.050*lie + .102*sit); x = lerp(lerp(x, L.s*.325, sit), L.s*.215, lie); z = lerp(lerp(z, .035, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; P.z -= back*.12; }
     else {
-      P.z -= back*.26; y += Math.sin(Math.PI*clamp(me.bow))*.03; P.y -= .100*sit*(1 - arm*.75*(L.s < 0 ? 1 : 0)); P.x -= L.s*.022*sit; x = lerp(lerp(x, L.s*.080, sit), L.s*.085, lie); z = lerp(lerp(z, .235, sit), .560, lie); y += Math.sin(Math.PI*me.lie)*.03;
+      P.z -= back*.26; y += Math.sin(Math.PI*clamp(me.bow))*.03; P.y -= .100*sit*(1 - arm*.75*(L.s < 0 ? 1 : 0)); P.x -= L.s*.022*sit; x = lerp(lerp(x, L.s*.086, sit), L.s*.085, lie); z = lerp(lerp(z, .262, sit), .560, lie); y += Math.sin(Math.PI*me.lie)*.03;
       if (L.s < 0 && arm > .001) { free = { k: arm, e: [-2.72, -.08, 1.20, .62 + sway*.10] }; P.x -= .070*arm; P.y += .060*arm; P.z -= .030*arm; }          // the arm goes up in one straight line, the pads to you, and only sways a little
     }
-    plant(L, P, x, y, z, foot, toes, free, L.yaw*up4);
+    plant(L, P, x, y, z, foot, toes, free, L.yaw*up4 + (L.hind ? L.s*.38*sit : 0));
   }
   // head: level whatever the body does, looking at you or at the pointer
   const you = Math.atan2(camera.position.x - me.x, camera.position.z - me.z), gx = calm ? 0 : Math.sin(now*.37)*.06 + Math.sin(now*.83 + 2)*.03, gy = calm ? 0 : Math.sin(now*.51 + 1)*.035, still = me.v < .1 && act.name === 'idle' || act.name === 'lie' ? 1 : 0;
@@ -408,7 +408,7 @@ function tick(dt) {
       p.z += (1 - free)*q**3*idle*.018*Math.sin(now*1.1); }, root, me.h, dt); }
   cat.updateMatrixWorld(true); const O = shared.uOcc.value, put = (i, m, x, y, z, r) => { wp.set(x, y, z); m.localToWorld(wp); O[i].set(wp.x, wp.y, wp.z, r); }, putB = (i, y, z, r) => { hang(0, y, z, wp); rig.localToWorld(wp); O[i].set(wp.x, wp.y, wp.z, r); };
   put(0, skull, 0, -.02, 0, .30*HS); putB(1, .57, .11, .185); putB(2, .56, -.14, .170); putB(3, .56, -.37, .185);
-  limbs.forEach((L, i) => { put(4 + i, L.g, 0, -.10, 0, .066); if (L.hind || arm < .3) { const X = L.hind ? L.s*lerp(.225, .215, lie) : L.s*.082, Z = L.hind ? lerp(.02, -.205, lie) : lerp(.235, .56, lie); tq.set(L.at.x, .038 + me.y, L.at.z); rig.localToWorld(wp.set(X, .038, Z)); tq.lerp(wp, Math.max(sit, lie)); O[8 + i].set(tq.x, tq.y + L.y, tq.z, .058); } else O[8 + i].w = 0; });
+  limbs.forEach((L, i) => { put(4 + i, L.g, 0, -.10, 0, .066); if (L.hind || arm < .3) { const X = L.hind ? L.s*lerp(.325, .215, lie) : L.s*.086, Z = L.hind ? lerp(.02, -.205, lie) : lerp(.262, .56, lie); tq.set(L.at.x, .038 + me.y, L.at.z); rig.localToWorld(wp.set(X, .038, Z)); tq.lerp(wp, Math.max(sit, lie)); O[8 + i].set(tq.x, tq.y + L.y, tq.z, .058); } else O[8 + i].w = 0; });
 }
 
 /* ------------------------------------------------------------- interaction */
