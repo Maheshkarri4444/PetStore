@@ -160,7 +160,7 @@ function furry(parent, shape, style, { dense = 34000, lock = .045, u = moves() }
 const C = Object.fromEntries(Object.entries({ orange: '#cf7427', light: '#e79f55', stripe: '#a9561a', cream: '#f5dfbf', white: '#f1e4d2', pink: '#e6a298', ear: '#eeb0a2', skin: '#b87440', plush: '#ecd3d3' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const wave = (x, sharp = .32) => ss(.5 - sharp, .5 + sharp, .5 + .5*Math.sin(x));
 const flow = (p, f, a, out) => { out.x += (noise(p.x*f + 11, p.y*f, p.z*f) - .5)*a; out.y += (noise(p.x*f, p.y*f + 23, p.z*f) - .5)*a; out.z += (noise(p.x*f, p.y*f, p.z*f + 37) - .5)*a; };          // the coat does not lie perfectly
-const cat = new THREE.Group(), headG = new THREE.Group(), rig = new THREE.Group(), skull = new THREE.Group(); scene.add(cat); cat.add(rig); rig.add(headG); headG.add(skull); const HS = .595; skull.scale.setScalar(HS); skull.position.set(0, .125, .085);
+const cat = new THREE.Group(), headG = new THREE.Group(), rig = new THREE.Group(), skull = new THREE.Group(); scene.add(cat); cat.add(rig); rig.add(headG); headG.add(skull); const HS = .630; skull.scale.setScalar(HS); skull.position.set(0, .125, .085);
 
 /* ---- head: a kitten's skull with a high forehead, the face low in it, broad whisker pads and ears at its sides ---- */
 const lipY = x => { const a = Math.min(1, Math.abs(x)/FACE.mw); return FACE.lip - .017*Math.sin(Math.PI*.8*Math.pow(a, .9)) + .004*a*a; };
