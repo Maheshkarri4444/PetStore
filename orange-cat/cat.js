@@ -78,18 +78,19 @@ const f4 = x => x.toFixed(4), FACES = /* glsl */`
   float mouthD(vec3 p){ if(uMouth.x < .01 || p.z < .2) return 1.; float w = ${f4(FACE.mw)}*(.80 + .10*uMouth.x), a = p.x/w, top = lipY(p.x), low = top - uMouth.x*0.105*pow(max(0., 1. - a*a), .72); return max(max(p.y - top, (low - p.y)*.8), abs(p.x) - w); }`;
 /* how the parts move: the chin drops, the ears turn, the tail sways, a foreleg bends at elbow and wrist */
 const MOVE = /* glsl */`
-  uniform vec4 uJ1, uJ2, uJ3; uniform vec2 uEar; uniform vec4 uSpine; uniform vec3 uTp[16], uTn[16]; uniform float uBreath;
+  uniform vec4 uJ1, uJ2, uJ3; uniform vec2 uEar; uniform vec4 uSpine; uniform float uSide; uniform vec3 uTp[16], uTn[16]; uniform float uBreath;
   vec2 rot(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(c*v.x - s*v.y, s*v.x + c*v.y); }
   void bend(vec4 J, float ry, inout vec3 q, inout vec3 n){ if(J.z == 0.) return; float a = J.z*smoothstep(J.x + J.w, J.x - J.w, ry); q.yz = rot(q.yz - J.xy, a) + J.xy; n.yz = rot(n.yz, a); }
   void move(vec3 r, vec3 w, inout vec3 q, inout vec3 n){
     if(w.x > 0.){ q.y -= uMouth.x*.095*w.x; q.z -= uMouth.x*.016*w.x; }
     if(w.y != 0.){ float s = sign(w.y), k = abs(w.y); vec3 c = vec3(s*.225, .175, -.03); float a = (s > 0. ? uEar.x : uEar.y)*k; q.xy = rot(q.xy - c.xy, -s*a) + c.xy; n.xy = rot(n.xy, -s*a); q.xz = rot(q.xz - c.xz, -s*a*.9) + c.xz; n.xz = rot(n.xz, -s*a*.9); }
-    if(w.z > 0.){ float t = clamp(q.y/1.08, 0., 1.)*15., f = fract(t); int i = int(min(t, 14.)); if(t >= 15.) f = 1.; vec3 A = uTp[i], B = uTp[i + 1], T0 = normalize(B - A), T = i < 14 && f > .5 ? normalize(mix(T0, normalize(uTp[i + 2] - B), f - .5)) : i > 0 && f < .5 ? normalize(mix(T0, normalize(A - uTp[i - 1]), .5 - f)) : T0, X = mix(uTn[i], uTn[i + 1], f); X = normalize(X - T*dot(X, T)); vec3 Z = cross(X, T); q = mix(A, B, f) + X*q.x + Z*q.z + T*(q.y - clamp(q.y, 0., 1.08)); n = X*n.x + T*n.y + Z*n.z; }
+    if(w.z > 0.){ float t = clamp(q.y/.86, 0., 1.)*15., f = fract(t); int i = int(min(t, 14.)); if(t >= 15.) f = 1.; vec3 A = uTp[i], B = uTp[i + 1], T0 = normalize(B - A), T = i < 14 && f > .5 ? normalize(mix(T0, normalize(uTp[i + 2] - B), f - .5)) : i > 0 && f < .5 ? normalize(mix(T0, normalize(A - uTp[i - 1]), .5 - f)) : T0, X = mix(uTn[i], uTn[i + 1], f); X = normalize(X - T*dot(X, T)); vec3 Z = cross(X, T); q = mix(A, B, f) + X*q.x + Z*q.z + T*(q.y - clamp(q.y, 0., .86)); n = X*n.x + T*n.y + Z*n.z; }
     if(uSpine.z != 0.){ float a = uSpine.z*smoothstep(uSpine.y - uSpine.w, uSpine.y + uSpine.w, r.z); q.yz = rot(q.yz - uSpine.xy, a) + uSpine.xy; n.yz = rot(n.yz, a); }
+    if(uSide != 0.){ float a = uSide*smoothstep(uSpine.y - .30, uSpine.y + .30, r.z), c = cos(a), k = sin(a); q.xz = vec2(q.x*c + (q.z - uSpine.y)*k, uSpine.y - q.x*k + (q.z - uSpine.y)*c); n.xz = vec2(n.x*c + n.z*k, n.z*c - n.x*k); }
     if(uBreath != 0.){ float k = uBreath*smoothstep(.05, .5, r.y)*smoothstep(.95, .6, r.y); q += n*k; }
     bend(uJ3, r.y, q, n); bend(uJ2, r.y, q, n); bend(uJ1, r.y, q, n);
   }`;
-const moves = () => ({ uMouth: { value: new THREE.Vector2() }, uLids: { value: new THREE.Vector2() }, uFace: { value: 0 }, uJ1: { value: new THREE.Vector4(-.15, 0, 0, .12) }, uJ2: { value: new THREE.Vector4(-.335, .0, 0, .055) }, uJ3: { value: new THREE.Vector4() }, uEar: { value: new THREE.Vector2() }, uSpine: { value: new THREE.Vector4(0, 0, 0, 1) }, uTp: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uTn: { value: Array.from({ length: 16 }, () => new THREE.Vector3(1, 0, 0)) }, uBlush: { value: 0 }, uBreath: { value: 0 } });
+const moves = () => ({ uSide: { value: 0 }, uMouth: { value: new THREE.Vector2() }, uLids: { value: new THREE.Vector2() }, uFace: { value: 0 }, uJ1: { value: new THREE.Vector4(-.15, 0, 0, .12) }, uJ2: { value: new THREE.Vector4(-.335, .0, 0, .055) }, uJ3: { value: new THREE.Vector4() }, uEar: { value: new THREE.Vector2() }, uSpine: { value: new THREE.Vector4(0, 0, 0, 1) }, uTp: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uTn: { value: Array.from({ length: 16 }, () => new THREE.Vector3(1, 0, 0)) }, uBlush: { value: 0 }, uBreath: { value: 0 } });
 const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 
 /* the skin under the coat: what is bare (nose, lips, pads, the inside of ears and mouth) is seen, the rest only shows between the hairs */
@@ -252,7 +253,7 @@ const paw = (x, y, z, D, d) => { x /= PW; y = (y - D.sole[0])/PW; z = (z - D.sol
 const foreSDF = (x, y, z) => paw(x, y, z, FORE, smin(cap(x, y, z, 0, .02, -.01, 0, -.20, 0, .118, .090), cap(x, y, z, 0, -.20, 0, 0, -.425, 0, .090, .070), .02));
 const hindSDF = (x, y, z) => { let d = ell(x, y + .045, z - .014, .108, .172, .160); d = smin(d, cap(x, y, z, 0, -.130, .050, 0, -.290, -.052, .098, .062), .05); d = smin(d, cap(x, y, z, 0, -.290, -.052, 0, -.440, -.014, .062, .061), .02); return paw(x, y, z, HIND, d); };
 const limbs = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([s, hind], i) => {
-  const D = hind ? HIND : FORE, g = new THREE.Group(); g.rotation.order = 'ZYX'; rig.add(g); const u = moves(); u.uJ1.value.set(D.A[0], D.A[1], 0, hind ? .062 : .070); u.uJ2.value.set(D.B[0], D.B[1], 0, hind ? .040 : .045); if (hind) u.uJ3.value.set(D.T[0], D.T[1], 0, .032);
+  const D = hind ? HIND : FORE, g = new THREE.Group(); g.rotation.order = 'YZX'; rig.add(g); const u = moves(); u.uJ1.value.set(D.A[0], D.A[1], 0, hind ? .062 : .070); u.uJ2.value.set(D.B[0], D.B[1], 0, hind ? .040 : .045); if (hind) u.uJ3.value.set(D.T[0], D.T[1], 0, .032);
   const f = furry(g, { sdf: hind ? hindSDF : foreSDF, lo: [-.15, -.55, -.20], hi: [.15, .18, .21], h: hind ? .0125 : .0092 }, (p, n, o) => {
     const { x, y, z } = p, k = noise(x*9 + i*3, y*9, z*9), k2 = noise(x*22, y*22 + i, z*22), low = D.sole[0], sock = ss(low + .13, low + .05, y + (k - .5)*.08)*.75, inner = ss(.2, .7, -n.x*s)*ss(.0, -.12, y)*.6; o.col.copy(C.orange).lerp(C.light, clamp(.65*k + .4*(k2 - .25))).lerp(C.stripe, wave((hind && y > -.14 ? Math.hypot(y - .10, z + .05)*36 : y*42) + (k - .5)*3)*.55*(1 - sock)).lerp(C.cream, Math.max(sock, inner));
     o.len = lerp(.044, .112, ss(-.36, .0, y))*lerp(.75, 1.25, k2); if (z < 0 && y > low + .10) o.len *= hind ? 1.25 : 1.1; if (!hind) { const top = ss(-.17, -.02, y); o.len *= lerp(1, .30, top); o.col.lerp(C.light, .5*top); } o.len = lerp(o.len, .027, ss(low + .10, low + .03, y)); o.comb.set(x*1.5, -1, hind ? -.35 : -.15); if (y < low + .055) o.comb.lerp(V(x*4, -.25, 1), ss(low + .055, low + .015, y)); flow(p, 9, .7*(1 - sock), o.comb); o.fall = .1; const pad = padAt(x, y, z, D); if (pad < .0030) { o.len = 0; o.bare = .6; o.col.copy(C.pink); } else { o.len *= ss(.002, .014, pad); o.skin = V2(o.col, .25); }
@@ -263,13 +264,24 @@ const limbs = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([s, hind], i) => {
 });
 
 /* ---- tail: a long plume, made straight and laid along a curve that changes with what the cat does ---- */
-const TL = 1.08, tail = furry(rig, { sdf: (x, y, z) => cap(x, y, z, 0, .02, 0, 0, TL - .03, 0, .050, .030), lo: [-.09, -.06, -.09], hi: [.09, TL + .04, .09], h: .0145 }, (p, n, o) => {
-  const t = clamp(p.y/TL), k = noise(p.x*8, p.y*8, p.z*8), k2 = noise(p.x*20, p.y*20, p.z*20); o.comb.set(p.x*4, 1, p.z*4); flow(p, 9, .8, o.comb); o.col.copy(C.orange).lerp(C.light, .75*k).lerp(C.stripe, wave(t*42 + (k - .5)*2.5)*.60); o.len = lerp(.085, .120, ss(0, .35, t))*lerp(.75, 1.25, k2); o.fall = .05; o.w.z = 1; o.skin = V2(o.col, .35);
+const TL = .86, tail = furry(rig, { sdf: (x, y, z) => cap(x, y, z, 0, .02, 0, 0, TL - .03, 0, .043, .025), lo: [-.09, -.06, -.09], hi: [.09, TL + .04, .09], h: .0145 }, (p, n, o) => {
+  const t = clamp(p.y/TL), k = noise(p.x*8, p.y*8, p.z*8), k2 = noise(p.x*20, p.y*20, p.z*20); o.comb.set(p.x*4, 1, p.z*4); flow(p, 9, .8, o.comb); o.col.copy(C.orange).lerp(C.light, .75*k).lerp(C.stripe, wave(t*34 + (k - .5)*2.5)*.60); o.len = lerp(.070, .092, ss(0, .35, t))*lerp(.75, 1.25, k2); o.fall = .05; o.w.z = 1; o.skin = V2(o.col, .35);
 }, { dense: 44000 });
-const TAILS = { stand: [[0, .60, -.54], [0, .64, -.72], [0, .80, -.86], [0, 1.02, -.90], [0, 1.22, -.84], [0, 1.34, -.70]], sit: [[.02, .13, -.30], [.20, .075, -.37], [.375, .070, -.20], [.400, .066, .06], [.270, .066, .300], [.000, .070, .375]], run: [[0, .60, -.54], [0, .65, -.73], [0, .69, -.94], [0, .77, -1.13], [0, .90, -1.29], [0, 1.05, -1.40]], lie: [[0, .20, -.56], [.12, .09, -.72], [.32, .070, -.70], [.44, .066, -.48], [.46, .066, -.24], [.40, .066, .00]] };
-const tailC = new THREE.CatmullRomCurve3(TAILS.sit.map(a => V(...a))), tT = V(), tN = V(), tO = V(), tA = V();
-function layTail(sit, lie, sw, tipUp, run) {
-  tailC.points.forEach((p, i) => { const q = i/5, S = TAILS.stand[i], I = TAILS.sit[i], L = TAILS.lie[i], f = (1 - sit)*(1 - lie), arc = Math.sin(Math.PI*sit)*(1 - lie); for (const [j, c] of ['x', 'y', 'z'].entries()) p[c] = lerp(lerp(lerp(S[j], TAILS.run[i][j], run), I[j], sit), L[j], lie); p.x += sw*q*q*f*1.0 + arc*.16*q; p.z -= arc*.20*q*(1 - q); if (i === 5) p.y += tipUp*(1 - f); if (i === 4) p.y += tipUp*.25*(1 - f); });
+const TAILS = {
+  stand: [[0, .60, -.54], [0, .62, -.71], [0, .74, -.83], [0, .91, -.87], [0, 1.07, -.82], [0, 1.19, -.71]], run: [[0, .60, -.54], [0, .64, -.71], [0, .665, -.88], [0, .70, -1.05], [0, .78, -1.20], [0, .90, -1.32]],
+  low: [[0, .60, -.54], [0, .53, -.70], [0, .47, -.86], [0, .45, -1.03], [0, .48, -1.20], [0, .55, -1.35]], chase: [[0, .60, -.54], [.12, .61, -.66], [.29, .61, -.68], [.44, .61, -.59], [.53, .62, -.45], [.55, .65, -.28]],
+  sit: [[.02, .13, -.30], [.17, .075, -.38], [.32, .064, -.32], [.40, .060, -.17], [.41, .060, .01], [.36, .060, .17]], lie: [[0, .20, -.56], [.10, .09, -.67], [.26, .064, -.70], [.40, .060, -.61], [.45, .060, -.45], [.43, .060, -.28]] };
+const tailC = new THREE.CatmullRomCurve3(TAILS.sit.map(a => V(...a))), tT = V(), tN = V(), tA = V(), tP = TAILS.sit.map(() => V()), tD = [0, 1, 2, 3, 4].map(() => ({ d: V(), v: V(), on: false }));
+/* the pose gives each piece of the tail a direction; the piece follows it on a soft spring, looser towards the tip, so turns and stops run down the tail. Its length never changes */
+function layTail(w, move, root, h, dt) {
+  const rest = Math.max(w.sit, w.lie), T = tP;
+  T.forEach((p, i) => { const q = i/5, at = k => TAILS[k][i]; for (const [j, c] of ['x', 'y', 'z'].entries()) p[c] = lerp(lerp(lerp(lerp(lerp(at('stand')[j], at('run')[j], w.run), at('low')[j], w.low), at('chase')[j], w.chase), at('sit')[j], w.sit), at('lie')[j], w.lie); const arc = Math.sin(Math.PI*w.sit)*(1 - w.lie); p.x += arc*.16*q; p.z -= arc*.20*q*(1 - q); move(p, q); });
+  const ch = Math.cos(h), sh = Math.sin(h), n = Math.max(1, Math.ceil(dt*120)), e = dt/n; tailC.points[0].copy(T[0]).add(root);
+  tD.forEach((S, i) => {
+    tA.copy(T[i + 1]).sub(T[i]).normalize(); tT.set(ch*tA.x + sh*tA.z, tA.y, ch*tA.z - sh*tA.x); if (!S.on) { S.d.copy(tT); S.on = true; }
+    const f = lerp(lerp(26, 12, i/4), 30, Math.max(rest, w.chase*.5)); for (let q = 0; q < n; q++) { tN.copy(tT).sub(S.d).multiplyScalar(f*f*e).addScaledVector(S.v, -1.25*f*e); S.v.add(tN); S.d.addScaledVector(S.v, e); } S.d.normalize();
+    tA.set(ch*S.d.x - sh*S.d.z, S.d.y, sh*S.d.x + ch*S.d.z); const p = tailC.points[i + 1].copy(tailC.points[i]).addScaledVector(tA, TL/5); p.y = Math.max(p.y, .056);
+  });
   tN.set(1, 0, 0); for (let i = 0; i <= 15; i++) { tailC.getPoint(i/15, tA); tailC.getTangent(i/15, tT); tN.addScaledVector(tT, -tN.dot(tT)).normalize(); tail.u.uTp.value[i].copy(tA); tail.u.uTn.value[i].copy(tN); }
 }
 
@@ -281,7 +293,7 @@ scene.add(new THREE.HemisphereLight('#f4f9ff', '#d8b4a0', 1.9)); const sun = new
 
 /* --------------------------------------------------------------- animation */
 const ease = (a, b, rate, dt) => a + (b - a)*(1 - Math.exp(-dt*rate)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), HOME = 0, NECK = V(0, .81, .29), WALK = .85, RUN = 2.35, soften = x => x*x*(3 - 2*x);
-const act = { name: 'idle', t: 0, a: 0, stage: 0, u: 0 }, me = { x: 0, z: 0, h: HOME, v: 0, turn: 0, sit: 1, lie: 0, arm: 0, wave: 0, jaw: 0, tilt: 0, nod: 0, close: 0, happy: 0, smile: .3, blush: 0, ears: 0, whisk: 0, gait: 0, go: 0, soft: 0, run: 0, y: 0, vy: 0, low: 0, squash: 0, wig: 0, bow: 0, zoom: 1 }, want = {};
+const act = { name: 'idle', t: 0, a: 0, stage: 0, u: 0 }, me = { x: 0, z: 0, h: HOME, v: 0, turn: 0, sit: 1, lie: 0, arm: 0, wave: 0, jaw: 0, tilt: 0, nod: 0, close: 0, happy: 0, smile: .3, blush: 0, ears: 0, whisk: 0, gait: 0, go: 0, soft: 0, run: 0, y: 0, vy: 0, low: 0, squash: 0, wig: 0, bow: 0, zoom: 1, bend: 0, chase: 0, fly: 0, fly0: 0, reach: 1, hit: 0, gv: 0, gw: 0 }, want = {};
 let now = 0, blink = 2.4, twitch = 3, flick = 1.5, puff = 0; const point = new THREE.Vector2(), look = new THREE.Vector2(), wp = V(), tq = V();
 const down = () => act.name === 'lie';
 function begin(name) {
@@ -298,7 +310,7 @@ function settle() {
   if (Math.hypot(me.x, me.z) > .13 && !act.stage) { toward(0, 0, WALK); return false; } act.stage = 1; face(HOME); if (Math.abs(wrap(HOME - me.h)) < .05) { want.turn = 0; want.sit = 1; } return false;
 }
 function think(dt) {
-  Object.assign(want, { v: 0, turn: 0, sit: 1, lie: 0, arm: 0, wave: 0, jaw: 0, tilt: calm ? 0 : .11*Math.sin(now*.31 + .5)**3, nod: 0, close: 0, happy: 0, smile: .3, blush: 0, gaze: 1, low: 0, wig: 0, bow: 0, zoom: 1, side: 0 });
+  Object.assign(want, { v: 0, turn: 0, sit: 1, lie: 0, arm: 0, wave: 0, jaw: 0, tilt: calm ? 0 : .11*Math.sin(now*.31 + .5)**3, nod: 0, close: 0, happy: 0, smile: .3, blush: 0, gaze: 1, low: 0, wig: 0, bow: 0, zoom: 1, side: 0, bend: 0, chase: 0 });
   if (act.name === 'idle') settle();
   else if (act.name === 'lie') { if (me.lie > .02 || settle()) want.lie = 1; }
   else if (act.name === 'hi') {                                           // stays sitting: one paw straight up, a small wave, a smile, a blush and a meow with its eyes shut
@@ -313,68 +325,72 @@ function think(dt) {
     else if (act.stage === 2) { ahead(-1); if (act.a < 4.1 || u0 > 6) go(3); }                                 // turns on its heels and back the other way
     else if (act.stage === 3) { const h = Math.atan2(.20 - me.x, .20 - me.z); if (!act.b) { face(h, 7, 5.5); if (Math.abs(wrap(h - me.h)) < .10 && me.v < .25) { act.b = 1; act.u = 0; } if (u0 > 2.5) { act.b = 1; act.u = 0; } } else { want.low = 1; want.wig = ss(.3, .5, u0)*ss(1.15, 1.0, u0); if (u0 > 1.15) { act.b = 0; me.vy = 2.55; me.v = 2.0; go(4); } } }
     else if (act.stage === 4) { want.v = 2.0; if (me.y <= 0 && u0 > .1) go(5); }                                // the pounce
-    else if (act.stage === 5) { if (u0 > .30) { want.turn = 6.4; want.v = .55; want.side = .85; } if (u0 > 2.35) go(6); }     // after its own tail
+    else if (act.stage === 5) {                                             // sees its own tail, curls round to it and goes after it, snapping at the tip
+      if (u0 > .25) { want.chase = 1; want.bend = .98; want.side = .92; const go5 = ss(.65, 1.0, u0)*ss(3.75, 3.45, u0); want.turn = go5*(5.0 + 1.1*Math.sin(u0*5.2)); want.v = go5*.50; want.nod += .26 + .13*go5*Math.sin(u0*5.2); }
+      if (u0 > 3.8) go(6); }
     else if (act.stage === 6) { if (!act.b) { face(HOME + .9, 5, 4); if (Math.abs(wrap(HOME + .9 - me.h)) < .12 || u0 > 2) { act.b = 1; act.u = 0; } } else { want.bow = u0 > .15 && u0 < 1.35 ? 1 : 0; if (u0 > 1.75) { act.b = 0; go(7); } } }          // a good stretch
     else begin('idle');
   }
 }
 /* two bones to a point: the angles of the upper and the lower one, seen from the side */
 const R2 = (y, z, a) => [Math.cos(a)*y - Math.sin(a)*z, Math.sin(a)*y + Math.cos(a)*z];
-function plant(L, P, x, y, z, foot, toes, free) {                         // P: where the leg hangs; x y z: where the sole is; free: 0 on the floor .. 1 the given angles
+function plant(L, P, x, y, z, foot, toes, free, yaw) {                         // P: where the leg hangs; x y z: where the sole is; free: 0 on the floor .. 1 the given angles
   const D = L.D; let [oy, oz] = L.hind ? R2(D.T[0] - D.sole[0], D.T[1] - D.sole[1], toes) : R2(D.B[0] - D.sole[0], D.B[1] - D.sole[1], toes); if (L.hind) { const q = R2(D.B[0] - D.T[0], D.B[1] - D.T[1], foot); oy += q[0]; oz += q[1]; }
-  const dy = Math.min(-.03, y + oy - P.y), dz = z + oz - P.z, dx = x - P.x, down = Math.hypot(dy, dx), d = clamp(Math.hypot(down, dz), Math.abs(L.a - L.b) + .01, L.a + L.b - .0005), m = Math.atan2(-dz, down), A = Math.acos(clamp((L.a*L.a + d*d - L.b*L.b)/(2*L.a*d), -1, 1)), B = Math.acos(clamp((L.b*L.b + d*d - L.a*L.a)/(2*L.b*d), -1, 1));
+  const wx = x - P.x, wz = z - P.z, cy = Math.cos(yaw), sy = Math.sin(yaw), dy = Math.min(-.03, y + oy - P.y), dx = wx*cy - wz*sy, dz = wx*sy + wz*cy + oz, down = Math.hypot(dy, dx), full = L.a + L.b, near = full - .034, d0 = Math.max(Math.hypot(down, dz), Math.abs(L.a - L.b) + .03), d = d0 < near ? d0 : near + .033*(1 - Math.exp((near - d0)/.033)), m = Math.atan2(-dz, down), A = Math.acos(clamp((L.a*L.a + d*d - L.b*L.b)/(2*L.a*d), -1, 1)), B = Math.acos(clamp((L.b*L.b + d*d - L.a*L.a)/(2*L.b*d), -1, 1));
   let r = m + L.k*A - L.a0, j = m - L.k*B - L.b0 - r, w = (L.hind ? foot : toes) - r - j, q = L.hind ? toes - foot : 0, rz = clamp(Math.atan2(dx, -dy), -.6, .6); if (free) { const e = free.e, k = free.k; r = lerp(r, e[0], k); j = lerp(j, e[1], k); w = lerp(w, e[2], k); rz = lerp(rz, e[3], k); }
-  L.g.position.copy(P); L.g.rotation.set(r, 0, rz); L.u.uJ1.value.z = j; L.u.uJ2.value.z = w; if (L.hind) L.u.uJ3.value.z = q;
+  L.g.position.copy(P); L.g.rotation.set(r, yaw, rz); L.u.uJ1.value.z = j; L.u.uJ2.value.z = w; if (L.hind) L.u.uJ3.value.z = q;
 }
-const SP = bodyU.uSpine.value, hang = (x, y, z, v) => { const [a, b] = R2(y - SP.x, z - SP.y, SP.z*ss(SP.y - SP.w, SP.y + SP.w, z)); return v.set(x - HIP.x, a + SP.x - HIP.y, b + SP.y - HIP.z).applyMatrix4(torso.matrix); };          // a point of the trunk, spine and all
+const SP = bodyU.uSpine.value, hang = (x, y, z, v) => { const [a, b] = R2(y - SP.x, z - SP.y, SP.z*ss(SP.y - SP.w, SP.y + SP.w, z)); const w = bodyU.uSide.value*ss(SP.y - .30, SP.y + .30, z), c = Math.cos(w), k = Math.sin(w); return v.set(x*c + b*k - HIP.x, a + SP.x - HIP.y, SP.y + b*c - x*k - HIP.z).applyMatrix4(torso.matrix); };          // a point of the trunk, spine and all
 function tick(dt) {
   now += dt; shared.uTime.value = calm ? 0 : now; think(dt);
   me.sit = clamp(me.sit + (want.sit ? 1 : -1)*dt/.75); me.lie = clamp(me.lie + (want.lie ? 1 : -1)*dt/(want.lie ? 1.2 : .9)); const lie = soften(me.lie), sit = soften(me.sit)*(1 - lie), still0 = Math.max(me.sit, me.lie);
   const active = act.name === 'meow' ? 1 : 0;
   me.v = me.y > 0 ? me.v : ease(me.v, want.v*(1 - ss(0, .4, still0)), active ? 4.5 : 5, dt); me.turn = me.y > 0 ? me.turn*Math.exp(-dt*6) : ease(me.turn, want.turn*(1 - ss(.1, .5, still0)), active ? 11 : 9, dt); me.h = wrap(me.h + me.turn*dt); me.x += Math.sin(me.h)*me.v*dt; me.z += Math.cos(me.h)*me.v*dt;
-  if (me.vy || me.y > 0) { me.y += me.vy*dt; me.vy -= 7.2*dt; if (me.y <= 0) { me.y = me.vy = 0; me.squash = 1; } } me.squash = ease(me.squash, 0, 7, dt); for (const [k, r] of [['low', me.y > 0 ? 30 : 8], ['bow', 6], ['zoom', 2.2]]) me[k] = ease(me[k], want[k], r, dt); me.wig = Math.sin(now*21)*want.wig; me.run = ease(me.run, ss(.95, 1.9, me.v), 9, dt);
+  if (me.vy || me.y > 0) { me.y += me.vy*dt; me.vy -= 7.2*dt; if (me.y <= 0) { me.y = me.vy = 0; me.hit = 1.5; } } me.hit = ease(me.hit, 0, 9, dt); me.squash = ease(me.squash, me.hit, 15, dt); me.fly0 = ease(me.fly0, me.y > 0 ? 1 : 0, 24, dt); me.fly = ease(me.fly, me.fly0, 24, dt); if (me.y > 0) me.reach = ease(me.reach, clamp(me.vy/5.1 + .5), 14, dt); else if (me.fly < .02) me.reach = 1; for (const [k, r] of [['low', me.y > 0 ? 14 : 8], ['bow', 5], ['chase', 6], ['zoom', 2.2]]) me[k] = ease(me[k], want[k], r, dt); me.wig = Math.sin(now*21)*want.wig; me.run = ease(me.run, ss(.95, 1.9, me.v), 5.5, dt); me.bend = ease(me.bend, (want.bend || clamp(me.turn*.085, -.34, .34))*(1 - still0), 6.5, dt);
   me.arm = ease(me.arm, want.arm, want.arm ? 7.5 : 6, dt); me.wave = ease(me.wave, want.wave, 9, dt); const sway = Math.sin(act.t*8.4)*me.wave, arm = ss(0, .97, me.arm);
   for (const [k, r] of [['jaw', 26], ['tilt', 7], ['nod', 14], ['close', 18], ['happy', 20], ['smile', 8], ['blush', 4]]) me[k] = ease(me[k], want[k], r, dt); me.ears = ease(me.ears, .16*me.jaw + .06*me.happy, 14, dt); me.whisk = ease(me.whisk, me.jaw + .25*me.smile, 12, dt);
   // the view goes along with it, half the way
   wp.set(me.x - Math.sin(me.h)*.25, .5, me.z - Math.cos(me.h)*.25).applyMatrix4(camera.matrixWorldInverse); const side0 = active ? clamp(wp.x/Math.max(1, -wp.z)/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)*me.zoom, -1.2, 1.2)*.72 : 0; me.pan = ease(me.pan ?? 0, side0, active ? 5 : 2.4, dt); if (Math.abs(me.pan) < 5e-4 && !active) me.pan = 0;
   if (Math.abs(camera.zoom - me.zoom) > 1e-4 || me.pan !== me.pan0) { camera.zoom = me.zoom; me.pan0 = me.pan; if (me.pan) { const A = innerWidth/innerHeight; camera.setViewOffset(A, 1, me.pan*A*.5, 0, A, 1); } else camera.clearViewOffset(); camera.updateProjectionMatrix(); shared.uPx.value = me.px/me.zoom; }
   rig.position.set(me.x, me.y, me.z); rig.rotation.y = me.h;
-  // the feet: each stays where it stands while the body passes over it, then swings to where it will be needed next. Walking: one after the other; running: hind pair, front pair, and a moment in the air
-  const ch = Math.cos(me.h), sh = Math.sin(me.h), run = me.run, air = me.y > 0, sp = Math.hypot(me.v, me.turn*.30), duty = lerp(lerp(.60, .48, ss(.8, 1.6, sp)), .36, run), stepL = lerp(.27, .47, Math.max(run, ss(.6, 1.6, sp)*.5)), rate = sp*duty/stepL; let off = 0;
-  for (const L of limbs) { const rx = L.s*(L.hind ? .130 : .120), rz = L.D.piv[2] + L.D.sole[1] + (L.hind ? .03 : .03)*run; L.rx = rx; L.rz = rz; wp.set(me.x + ch*rx + sh*rz, 0, me.z - sh*rx + ch*rz); if (!L.set) { L.at.copy(wp); L.set = true; } if (still0 > .6) { L.at.copy(wp); L.swing = false; } off = Math.max(off, L.at.distanceTo(wp)); }
-  me.go = still0 > .6 || air || me.bow > .05 ? 0 : sp > .12 || off > .04 || limbs.some(L => L.swing) ? Math.max(rate, 1.5) : 0; me.gait = (me.gait + me.go*dt) % 1; me.soft = ease(me.soft, me.go ? 1 : 0, 8, dt); const walk = clamp(sp/WALK), g2 = me.gait*Math.PI*2;
+  // the feet: one unbroken round for each. On the floor it goes back exactly as fast as the body goes forward, then it swings to the front in a curve that starts and ends at that same speed. Nothing is switched on or off, so nothing can jerk
+  const ch = Math.cos(me.h), sh = Math.sin(me.h), run = me.run, air = me.fly; me.gv = ease(me.gv, me.v, 14, dt); me.gw = ease(me.gw, me.turn, 14, dt);
+  const sp = Math.hypot(me.gv, me.gw*.30), duty = lerp(lerp(.62, .52, ss(.7, 1.5, sp)), .38, run), rate = lerp(lerp(1.25, 1.95, ss(0, .85, sp)) + .55*ss(.9, 1.7, sp)*(1 - run), 2.05, run), going = ss(.02, .30, sp); me.gait = (me.gait + rate*going*(1 - air)*dt) % 1; me.soft = going;
+  const walk = clamp(sp/WALK), g2 = me.gait*Math.PI*2, turnBy = (x, z, a) => [x*Math.cos(a) + (z - SP.y)*Math.sin(a), SP.y - x*Math.sin(a) + (z - SP.y)*Math.cos(a)];
   for (const [i, L] of limbs.entries()) {
-    const f = (me.gait + lerp([.25, .75, .0, .5][i], [.55, .67, .05, .16][i], run)) % 1, up = me.go > 0 && f > duty; wp.set(me.x + ch*L.rx + sh*L.rz, 0, me.z - sh*L.rx + ch*L.rz); const ox = wp.x - me.x, oz = wp.z - me.z;
-    if (air) { const q = clamp(me.vy/5.1 + .5), zz = L.rz + (L.hind ? lerp(.16, -.30, q) : lerp(.13, .24, q)); wp.set(me.x + ch*L.rx + sh*zz, 0, me.z - sh*L.rx + ch*zz); L.at.lerp(wp, 1 - Math.exp(-dt*20)); L.y = ease(L.y, L.hind ? lerp(.10, -.02, q) : lerp(-.01, .17, q), 16, dt); L.tip = ease(L.tip, L.hind ? lerp(-.1, .8, q) : lerp(-.1, .5, q), 14, dt); L.swing = false; continue; }
-    if (up && !L.swing) { L.swing = L.at.distanceTo(wp) > .012 || sp > .05; L.from.copy(L.at); } if (!up && L.swing) L.swing = false;
-    if (L.swing) {
-      const u = clamp((f - duty)/(1 - duty)), q = u*u*(3 - 2*u), k = me.go ? duty/me.go*.5 : 0; let lx = (sh*me.v + me.turn*oz)*k, lz = (ch*me.v - me.turn*ox)*k; const l = Math.hypot(lx, lz), m = Math.min(1, lerp(.20, .28, run)/Math.max(l, 1e-4)); wp.x += lx*m; wp.z += lz*m;
-      L.at.lerpVectors(L.from, wp, q); L.y = Math.sin(Math.PI*Math.pow(u, .85))*lerp(.030 + .050*walk, L.hind ? .13 : .16, run); L.tip = (ss(0, .30, u)*ss(.80, .35, u)*lerp(.95, 1.45, run) - .22*ss(.65, .9, u)*ss(1, .92, u))*walk;
-    } else { L.y = ease(L.y, 0, 34, dt); L.tip = ease(L.tip, 0, 26, dt); }
+    const f = (me.gait + lerp([.25, .75, .0, .5][i], [.55, .67, .05, .16][i], run)) % 1, u = clamp((f - duty)/(1 - duty)), m = -Math.min(1, (1 - duty)/duty), u2 = u*u, u3 = u2*u, along = f < duty ? .5 - f/duty : -.5*(2*u3 - 3*u2 + 1) + m*(u3 - 2*u2 + u) + .5*(3*u2 - 2*u3) + m*(u3 - u2);
+    L.yaw = L.hind ? 0 : me.bend; const [rx, rz] = turnBy(L.s*(L.hind ? .130 : .120), L.D.piv[2] + L.D.sole[1] + .03*run, L.yaw), T = duty/rate; let lx = me.gw*rz*T, lz = (me.gv - me.gw*rx)*T; const l = Math.hypot(lx, lz), k = l > 1e-5 ? .44*Math.tanh(l/.44)/l : 0; lx *= k*along*(1 - air); lz *= k*along*(1 - air);
+    const q = me.reach, arcs = Math.sin(Math.PI*u)**2, tip = ss(duty*.70, duty + .28*(1 - duty), f)*ss(duty + .92*(1 - duty), duty + .34*(1 - duty), f)*walk;
+    L.x = rx + lx; L.z = rz + lz + (L.hind ? 0 : .23*me.bow) + air*(L.hind ? lerp(.14, -.26, q) : lerp(.12, .22, q)); L.back = -lz - air*(L.hind ? lerp(.14, -.26, q) : lerp(.12, .22, q)); L.y = arcs*lerp(.028 + .042*walk, L.hind ? .105 : .125, run)*going*(1 - air) + air*(L.hind ? lerp(.10, 0, q) : lerp(0, .15, q)) - me.y*(1 - air);
+    L.tip = lerp(tip*(L.hind ? lerp(.42, .70, run) : lerp(.70, 1.05, run)), L.hind ? lerp(0, .5, q) : lerp(0, .45, q), air); L.yaw += clamp(me.gw*T*along*.55, -.35, .35)*(1 - air); L.at.set(me.x + ch*L.x + sh*L.z, 0, me.z - sh*L.x + ch*L.z);
   }
   // trunk: level on four legs, upright with a curved back when it sits
-  const beat = me.gait*Math.PI*4, breathe = Math.sin(now*(active ? 5 : 2.1)), mv = me.soft*walk*(1 - run), gal = me.soft*run*(air ? 0 : 1), arch = gal*Math.cos(g2 - .80*2*Math.PI), bob = mv*Math.sin(beat)*.009 + gal*(.020*Math.cos(2*g2 - .60*2*Math.PI) + .022*Math.cos(g2 - .30*2*Math.PI)), shift = mv*Math.sin(g2)*.013, lean = -clamp(me.turn*me.v*.024, -.26, .26)*(1 - sit), crouch = Math.max(me.low, me.squash*.8), jump = air ? clamp(me.vy*.16, -.30, .34) : 0;
-  torso.position.set(shift + me.wig*.022, HIP.y - .008 - .022*walk*me.soft - .030*run - crouch*.150 - lie*.285 - sit*.290 + bob, HIP.z + sit*.260 - me.bow*.13 - me.low*.05); torso.rotation.set(-1.12*sit + .02*lie + crouch*.10 + me.bow*.40 - jump - gal*.085*Math.cos(g2 - .20*2*Math.PI), -.03*me.turn*(1 - run) + shift*1.5 + me.wig*.07, shift*2.5 + lean); SP.z = .55*sit - .26*(1 - sit)*(1 - lie)*(1 - .75*run)*(1 - me.low*.6) - .10*lie + .26*arch - me.bow*.22 + (air ? -.10 : 0); bodyU.uBreath.value = breathe*.006; torso.updateMatrix();
+  const beat = me.gait*Math.PI*4, breathe = Math.sin(now*(active ? 5 : 2.1)), mv = me.soft*walk*(1 - run), gal = me.soft*run*(1 - air), arch = gal*Math.cos(g2 - .80*2*Math.PI), bob = mv*Math.sin(beat)*.009 + gal*(.020*Math.cos(2*g2 - .60*2*Math.PI) + .022*Math.cos(g2 - .30*2*Math.PI)), shift = mv*Math.sin(g2)*.013, lean = -clamp(me.turn*me.v*.024, -.26, .26)*(1 - sit), crouch = me.low + me.squash*.8*(1 - me.low), jump = air*lerp(-.28, .34, me.reach);
+  torso.position.set(shift + me.wig*.022, HIP.y - .020 - .018*walk*me.soft - .030*run - crouch*.150 - lie*.285 - sit*.290 + bob, HIP.z + sit*.260 - me.bow*.13 - me.low*.05); torso.rotation.set(-1.12*sit + .02*lie + crouch*.10 + me.bow*.40 - jump - gal*.085*Math.cos(g2 - .20*2*Math.PI), shift*1.5 + me.wig*.07, shift*2.5 + lean); SP.z = .55*sit - .26*(1 - sit)*(1 - lie)*(1 - .75*run)*(1 - me.low*.6) - .10*lie + .26*arch - me.bow*.22 - .10*air; bodyU.uSide.value = me.bend; bodyU.uBreath.value = breathe*.006; torso.updateMatrix();
   // legs
   for (const L of limbs) {
-    const P = hang(L.s*L.D.piv[0], L.D.piv[1], L.D.piv[2], V()), dx = L.at.x - me.x, dz = L.at.z - me.z; let x = ch*dx - sh*dz, z = sh*dx + ch*dz, y = L.y, free = null; const back = clamp(L.rz - z, -.25, .25)*(1 - sit)*(1 - lie); let foot = L.tip*1.0 + back*(L.swing || air ? 1.2 : 2.3), toes = L.tip + (L.swing || air ? 0 : Math.max(0, back - .07)*2.6); const lift = Math.sin(Math.PI*sit)*(1 - lie);
-    if (L.hind) { P.x += L.s*(.050*lie + .055*sit); x = lerp(lerp(x, L.s*.225, sit), L.s*.215, lie); z = lerp(lerp(z, .075, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; P.z -= back*.16; }
+    const P = hang(L.s*L.D.piv[0], L.D.piv[1], L.D.piv[2], V()), up4 = (1 - sit)*(1 - lie); let x = L.x, z = L.z, y = L.y, free = null; const back = L.back*up4; let foot = L.tip + back*(L.hind ? 1.25 : 0), toes = L.tip + Math.max(0, back - .06)*.8*(1 - air); const lift = Math.sin(Math.PI*sit)*(1 - lie);
+    if (L.hind) { P.x += L.s*(.050*lie + .055*sit); x = lerp(lerp(x, L.s*.225, sit), L.s*.215, lie); z = lerp(lerp(z, .075, sit), -.205, lie); foot = lerp(lerp(foot, -1.36, sit), -1.22, lie); toes *= (1 - lie)*(1 - sit); y += lift*.03; P.z -= back*.12; }
     else {
-      P.z -= back*.34; z = lerp(z, L.rz + .25, me.bow); y += Math.sin(Math.PI*clamp(me.bow))*.03; P.y -= .100*sit*(1 - arm*.75*(L.s < 0 ? 1 : 0)); P.x -= L.s*.022*sit; x = lerp(lerp(x, L.s*.080, sit), L.s*.085, lie); z = lerp(lerp(z, .235, sit), .560, lie); y += Math.sin(Math.PI*me.lie)*.03;
+      P.z -= back*.26; y += Math.sin(Math.PI*clamp(me.bow))*.03; P.y -= .100*sit*(1 - arm*.75*(L.s < 0 ? 1 : 0)); P.x -= L.s*.022*sit; x = lerp(lerp(x, L.s*.080, sit), L.s*.085, lie); z = lerp(lerp(z, .235, sit), .560, lie); y += Math.sin(Math.PI*me.lie)*.03;
       if (L.s < 0 && arm > .001) { free = { k: arm, e: [-2.72, -.08, 1.20, .62 + sway*.10] }; P.x -= .070*arm; P.y += .060*arm; P.z -= .030*arm; }          // the arm goes up in one straight line, the pads to you, and only sways a little
     }
-    plant(L, P, x, y, z, foot, toes, free);
+    plant(L, P, x, y, z, foot, toes, free, L.yaw*up4);
   }
   // head: level whatever the body does, looking at you or at the pointer
   const you = Math.atan2(camera.position.x - me.x, camera.position.z - me.z), gx = calm ? 0 : Math.sin(now*.37)*.06 + Math.sin(now*.83 + 2)*.03, gy = calm ? 0 : Math.sin(now*.51 + 1)*.035, still = me.v < .1 && act.name === 'idle' || act.name === 'lie' ? 1 : 0;
   const side = wrap(you - me.h), far = ss(2.6, 1.7, Math.abs(side)); look.x = ease(look.x, clamp(side, -.95, .95)*far*want.gaze + (point.x*.28 + gx)*still + (act.name === 'hi' ? clamp(-wrap(me.h), -.95, .95) : want.gaze ? 0 : clamp(me.turn*.11, -.45, .45)) + want.side, act.name === 'hi' ? 9 : 6, dt); look.y = ease(look.y, (point.y*.15 + gy)*still, 4, dt);
-  hang(NECK.x, NECK.y, NECK.z, headG.position); headG.position.y += -.070*lie + .012*me.arm - .035*run - me.bow*.02 + (mv ? bob*.3 : -bob*.45); headG.position.z += .035*lie + .055*sit + .045*run + .03*me.low; headG.rotation.order = 'YXZ'; headG.rotation.set(-look.y*.55 + me.nod + .03*mv*Math.sin(beat + .8) + .05*run - .10*me.bow - jump*.3, look.x, me.tilt + shift*1.2); eyeU.uLook.value.set(clamp(side - look.x, -.3, .3)*.25*far, look.y*.22);
+  hang(NECK.x, NECK.y, NECK.z, headG.position); headG.position.y += -.070*lie + .012*me.arm - .035*run - me.bow*.02 + bob*lerp(.3, -.45, run); headG.position.z += .035*lie + .055*sit + .045*run + .03*me.low; headG.rotation.order = 'YXZ'; headG.rotation.set(-look.y*.55 + me.nod + .03*mv*Math.sin(beat + .8) + .05*run - .10*me.bow - jump*.3, look.x + me.bend*(act.name === 'hi' ? 0 : .8), me.tilt + shift*1.2); eyeU.uLook.value.set(clamp(side - look.x, -.3, .3)*.25*far, look.y*.22);
   headU.uMouth.value.set(me.jaw, me.smile); headU.uBlush.value = me.blush; cave.visible = tongue.visible = me.jaw > .01; for (const f of fangs) f.visible = me.jaw > .2; tongue.position.set(0, -.330 - me.jaw*.062, .226); tongue.rotation.x = .12 + me.jaw*.22;
   if ((twitch -= dt) < 0) { twitch = 2.5 + Math.random()*4; me.tw = Math.random() < .5 ? 0 : 1; me.tt = 0; } me.tt = (me.tt ?? 9) + dt; const tw = calm ? 0 : Math.sin(me.tt*26)*Math.exp(-me.tt*7)*.18; headU.uEar.value.set(me.ears + (me.tw ? tw : 0) + .02*Math.sin(now*.9), me.ears + (me.tw ? 0 : tw) + .02*Math.sin(now*.8 + 1));
   if ((blink -= dt) < -.22) blink = 2.4 + Math.random()*3.4; const shut = blink < 0 && me.close < .1 ? Math.sin(clamp(-blink/.22)*Math.PI) : 0; headU.uLids.value.set(Math.max(shut, me.close, .10 + .10*lie), lerp(-.45, .95, me.happy)); eyeU.uPupil.value = .74 + .02*Math.sin(now*.7);
   for (const w of whiskers) w.g.rotation.set(0, -w.s*me.whisk*.18, w.s*(me.whisk*.10 + Math.sin(now*1.3 + w.s)*.010));
   // tail: up when it stands, round its paws when it sits; only the tip moves then
-  if ((flick -= dt) < 0) { flick = 2 + Math.random()*3; puff = 0; } puff += dt; layTail(sit, lie, calm ? 0 : Math.sin(now*1.5)*.20 + Math.sin(now*3.1)*.06*walk + me.wig*.12 - me.turn*.035*(1 - sit) + want.side*.35, .055*Math.max(0, Math.sin(puff*5))*Math.exp(-puff*1.4), Math.max(run, me.low*.9, air ? .8 : 0)); { const a = TAILS.stand[0], d = hang(0, a[1], a[2], tq), dx = d.x, dy = d.y - a[1], dz = d.z - a[2], k = (1 - sit)*(1 - lie); for (const p of tail.u.uTp.value) { p.x += dx*k; p.y += dy*k; p.z += dz*k; } }
+  if ((flick -= dt) < 0) { flick = 2 + Math.random()*3; puff = 0; } puff += dt; { const free = (1 - sit)*(1 - lie), a = TAILS.stand[0], root = hang(0, a[1], a[2], tq); root.set(root.x*free, (root.y - a[1])*free, (root.z - a[2])*free); const tipUp = .05*Math.max(0, Math.sin(puff*5))*Math.exp(-puff*1.4), idle = calm ? 0 : 1, ch5 = me.chase;
+    layTail({ sit, lie, run: Math.max(run, air*.8)*(1 - ch5), low: me.low, chase: ch5 }, (p, q) => {
+      p.x += free*q*q*idle*((1 - ch5)*((1 - run)*.15*Math.sin(now*1.7 - q*1.8) + mv*.13*Math.sin(g2 - q*2) + me.low*.15*Math.sin(now*9 - q*2.4)) + ch5*.05*Math.sin(now*7 - q*2));
+      p.y += free*q*idle*((1 - run)*(1 - me.low)*.025*Math.sin(now*2.3 - q*2.2) + gal*.075*Math.sin(g2 - q*2.4) + ch5*.05*Math.sin(now*5.5 - q*2)) + tipUp*q**4*(1 - free);
+      p.z += (1 - free)*q**3*idle*.018*Math.sin(now*1.1); }, root, me.h, dt); }
   cat.updateMatrixWorld(true); const O = shared.uOcc.value, put = (i, m, x, y, z, r) => { wp.set(x, y, z); m.localToWorld(wp); O[i].set(wp.x, wp.y, wp.z, r); }, putB = (i, y, z, r) => { hang(0, y, z, wp); rig.localToWorld(wp); O[i].set(wp.x, wp.y, wp.z, r); };
   put(0, skull, 0, -.02, 0, .30*HS); putB(1, .57, .11, .185); putB(2, .56, -.14, .170); putB(3, .56, -.37, .185);
   limbs.forEach((L, i) => { put(4 + i, L.g, 0, -.10, 0, .066); if (L.hind || arm < .3) { const X = L.hind ? L.s*lerp(.225, .215, lie) : L.s*.082, Z = L.hind ? lerp(.02, -.205, lie) : lerp(.235, .56, lie); tq.set(L.at.x, .038 + me.y, L.at.z); rig.localToWorld(wp.set(X, .038, Z)); tq.lerp(wp, Math.max(sit, lie)); O[8 + i].set(tq.x, tq.y + L.y, tq.z, .058); } else O[8 + i].w = 0; });
@@ -394,5 +410,5 @@ if (still) { document.getElementById('moves').style.display = 'none'; begin(stil
 let last = performance.now(), slow = 0, ratio = Math.min(devicePixelRatio, 2);
 renderer.setAnimationLoop(t => { slow = lerp(slow, t - last > 42 && t - last < 200 ? 1 : 0, .02); if (slow > .6 && ratio > 1.3) { ratio = Math.max(1.25, ratio - .25); slow = 0; renderer.setPixelRatio(ratio); resize(); }          // a slower machine gets a slightly softer picture instead of a jerky one
   const dt = Math.min(.05, (t - last)/1000); last = t; if (!still && !window.CAT.hold) tick(Math.max(dt, 1e-4)); controls.update(); renderer.render(scene, camera); });
-window.CAT = { tick, begin, me, act, camera, controls, renderer, scene, hairs, render: () => renderer.render(scene, camera), hold: false, set blink(v) { blink = v; } };
+window.CAT = { tick, limbs, tailC, begin, me, act, camera, controls, renderer, scene, hairs, render: () => renderer.render(scene, camera), hold: false, set blink(v) { blink = v; } };
 canvas.classList.add('ready'); document.getElementById('wait').remove();
