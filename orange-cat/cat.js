@@ -235,8 +235,8 @@ for (const s of [-1, 1]) {
 /* ---- body: a grown cat, deep in the chest. It turns about its hips, and the spine bends when it sits ---- */
 const HIP = V(0, .53, -.36), torso = new THREE.Group(), trunk = new THREE.Group(); rig.add(torso); torso.add(trunk); trunk.position.copy(HIP).negate();
 const bodySDF = (x, y, z) => {
-  const X = Math.abs(x); let d = ell(x, y - .580, z - .11, .222, .250, .245); d = smin(d, ell(x, y - .565, z + .13, .215, .215, .30), .10); d = smin(d, ell(x, y - .565, z + .37, .228, .228, .225), .10);
-  d = smin(d, ell(X - .125, y - .555, z - .13, .110, .175, .135), .07); return smin(d, cap(x, y, z, 0, .66, .16, 0, .80, .29, .205, .165), .10) - .020*ss(.80, .66, y);
+  const X = Math.abs(x); let d = ell(x, y - .580, z - .11, .207, .244, .228); d = smin(d, ell(x, y - .565, z + .13, .215, .215, .30), .10); d = smin(d, ell(x, y - .565, z + .37, .228, .228, .225), .10);
+  d = smin(d, ell(X - .117, y - .555, z - .125, .104, .170, .126), .07); return smin(d, cap(x, y, z, 0, .66, .16, 0, .80, .29, .193, .161), .10) - .020*ss(.80, .66, y);
 };
 const trunkF = furry(trunk, { sdf: bodySDF, lo: [-.34, .25, -.71], hi: [.34, 1.02, .54], h: .0170 }, (p, n, o) => {
   const { x, y, z } = p, X = Math.abs(x), k = noise(x*7 + 3, y*7, z*7), k2 = noise(x*17, y*17 + 9, z*17), under = ss(.10, -.55, n.y), front = ss(.10, .26, z), bib = ss(.11, -.05, X - lerp(.07, .13, ss(.45, .75, y)) + (k - .5)*.12)*Math.max(front*ss(.92, .78, y), under), belly = under*ss(.20, .10, X + (k - .5)*.1);
