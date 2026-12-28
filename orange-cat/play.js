@@ -1,6 +1,7 @@
 // What the cat does with its things: running, a nap on its cushion with a good stretch after it, the scratching post, football and the tennis ball.
 import * as THREE from 'three';
 import { FOOT_R, BALL_R, RUG, POST, GOAL } from './toys.js';
+import { makeFood } from './food.js';
 
 export function makePlay({ act, me, want, begin, face, toward, settle, route, toys, skull, limbs, shared, camera, canvas, controls, hint, V, clamp, lerp, ss, wrap, HOME, WALK, RUN }) {
   const G = 7.4, swell = (t, a, b, c, d) => ss(a, b, t)*ss(d, c, t), at = V(), tmp = V(), tmp2 = V();
@@ -190,7 +191,8 @@ export function makePlay({ act, me, want, begin, face, toward, settle, route, to
   }
 
   /* everything a move brought along goes when another begins */
-  function leave(name) { if (ball.on && (name === 'foot' ? 'foot' : name === 'ball' ? 'ball' : '') !== ball.kind) putAway(); toys.shaft.rotation.z = 0; hint(''); }
-  const moves = { run, awake, post: scratch, foot, ball: tennis };
-  return { solid, moves, ball, moveBall, asleep, rouse, leave, LAPS };
+  const meal = makeFood({ scene: skull.parent.parent.parent.parent, act, me, want, begin, face, toward, skull, hint, shared, camera, canvas, V, clamp, lerp, ss, wrap });
+  function leave(name) { if (name === 'food') meal.bring(); else meal.leave(); if (ball.on && (name === 'foot' ? 'foot' : name === 'ball' ? 'ball' : '') !== ball.kind) putAway(); toys.shaft.rotation.z = 0; hint(''); }
+  const moves = { run, awake, post: scratch, foot, ball: tennis, food: meal.food };
+  return { solid, moves, ball, moveBall, asleep, rouse, leave, LAPS, meal };
 }
