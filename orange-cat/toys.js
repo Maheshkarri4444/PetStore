@@ -13,7 +13,7 @@ const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 
 export const FOOT_R = .20, BALL_R = .072;
 export const RUG = { x: 0, z: -.06, w: 1.90, d: 1.24 };
-export const POST = { x: .52, z: .04, r: .092, top: .97, ball: .085, up: 1.21 };
+export const POST = { x: .44, z: .06, r: .185, top: 2.06, half: .46, base: .066, ball: .066, up: 1.62, ph: 1.12 };          // as tall as in the photo: half as high again as the cat on its hind legs
 export const GOAL = { w: 1.34, h: .84, top: .26, deep: .56, d: 1.16, gx: .966, gz: -.258 };
 
 export function makeToys(scene, furry, moves) {
@@ -37,26 +37,30 @@ export function makeToys(scene, furry, moves) {
     rugG.position.set(RUG.x, 0, RUG.z);
   }
 
-  /* ---- scratching post: wound with sisal rope, on a plush foot, with a woolly ball on a spring ---- */
-  const postG = new THREE.Group(), post = prop(postG), bob = { p: V(), v: V(), at: V(POST.x, POST.up, POST.z) }, shaft = new THREE.Group(); let coil, pom; {
-    postG.position.set(POST.x, 0, POST.z); postG.add(blob(.62, .55)); postG.add(shaft);
-    const plush = (sdf, lo, hi, h, a, b, len, dense) => { const u = moves(), g = new THREE.Group(), A = new THREE.Color(a), B = new THREE.Color(b); u.uFace.value = -1; furry(g, { sdf, lo, hi, h }, (p, n, o) => { o.col.copy(A).lerp(B, Math.random()*.7); o.len = n.y < -.5 && p.y < .02 && hi[0] > .1 ? 0 : len*(.8 + .4*Math.random()); o.comb.set(n.x*.4 + (Math.random() - .5)*.9, .2, n.z*.4 + (Math.random() - .5)*.9); o.fall = .1; o.skin = A.clone().multiplyScalar(.7); }, { dense, lock: .03, u }); return g; };
-    const disc = (R, y0, y1, k) => (x, y, z) => { const a = Math.hypot(x, z) - R + k, b = Math.abs(y - (y0 + y1)/2) - (y1 - y0)/2 + k; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - k; };
-    postG.add(plush(disc(.315, .004, .062, .026), [-.35, -.02, -.35], [.35, .09, .35], .014, '#e9d9c3', '#f6ecdc', .026, 90000));
-    const pts = [], y0 = .05, turns = 44, N = turns*8; for (let i = 0; i <= N; i++) { const y = lerp(y0, POST.top, i/N); pts.push(new THREE.Vector2(POST.r + .0075*Math.sqrt(Math.abs(Math.sin(i/8*Math.PI))), y)); }
-    const rope = paint(512, 64, (x, y) => { const s = Math.sin((x/512*46 + y/64*1.6)*Math.PI*2), n = Math.random(), k = .76 + .13*s + .20*n; return [214*k, 178*k, 124*k]; }); rope.wrapS = rope.wrapT = THREE.RepeatWrapping; rope.repeat.set(1, turns);
-    shaft.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), plain('#ffffff', { map: rope, bumpMap: rope, bumpScale: 1.5, roughness: 1 })));
-    const cap = plush(disc(.128, POST.top - .01, POST.top + .045, .025), [-.16, POST.top - .04, -.16], [.16, POST.top + .08, .16], .011, '#5f8a8b', '#7fa7a6', .024, 90000); shaft.add(cap);
-    class Helix extends THREE.Curve { getPoint(t, o = V()) { const a = t*Math.PI*2*6; return o.set(Math.cos(a)*.022, t, Math.sin(a)*.022); } }
-    coil = new THREE.Mesh(new THREE.TubeGeometry(new Helix(), 160, .0042, 6), plain('#c9ccd0', { metalness: .8, roughness: .3 })); coil.matrixAutoUpdate = false; shaft.add(coil);
-    pom = plush((x, y, z) => Math.hypot(x, y, z) - POST.ball*.80, [-.09, -.09, -.09], [.09, .09, .09], .009, '#d9544d', '#f07f6c', .034, 150000); shaft.add(pom);
+  /* ---- scratching post: tall and thick, wound with sisal, a plush ring at its middle and its top, on a square plush foot. A woolly ball hangs on a string from the rim, on the cat's side ---- */
+  const postG = new THREE.Group(), post = prop(postG), hx = -Math.sin(POST.ph + .85), hz = -Math.cos(POST.ph + .85), hang = V(hx*(POST.r + .052), POST.top - .035, hz*(POST.r + .052)), string = POST.top - .035 - POST.up, bob = { p: V(), v: V(), at: V(POST.x + hang.x, POST.up, POST.z + hang.z) }, shaft = new THREE.Group(); let cord, pom; {
+    postG.position.set(POST.x, 0, POST.z); { const k = blob(.98, .50); k.position.y = .002; postG.add(k); } postG.add(shaft);
+    const plush = (sdf, lo, hi, h, a, b, len, dense) => { const u = moves(), g = new THREE.Group(), A = new THREE.Color(a), B = new THREE.Color(b); u.uFace.value = -1; furry(g, { sdf, lo, hi, h }, (p, n, o) => { o.col.copy(A).lerp(B, Math.random()*.7); o.len = n.y < -.5 && p.y < .02 && hi[0] > .1 ? 0 : len*(.8 + .4*Math.random()); o.comb.set(n.x*.4 + (Math.random() - .5)*.9, .2, n.z*.4 + (Math.random() - .5)*.9); o.fall = .1; o.skin = A.clone().multiplyScalar(.86); }, { dense, lock: .03, u }); return g; };
+    const box = (H, y0, y1, k) => (x, y, z) => { const a = Math.abs(x) - H + k, b = Math.abs(y - (y0 + y1)/2) - (y1 - y0)/2 + k, c = Math.abs(z) - H + k; return Math.min(Math.max(a, b, c), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) - k; }, ring = y => (x, q, z) => { const a = Math.hypot(x, z) - POST.r - .004, b = q - y; return Math.hypot(a/.9, b) - .024; };
+    postG.add(plush(box(POST.half, .003, POST.base, .026), [-.50, -.03, -.50], [.50, .10, .50], .018, '#e6d8bd', '#f3e9d5', .024, 26000));
+    const weave = paint(512, 512, (x, y) => { const c = Math.floor(x/16), u = x % 16, z = (c % 2 ? u : 16 - u), s = Math.sin((y + z*.9)/8*Math.PI*2)*.5 + .5, e = Math.abs(u - 8)/8, n = Math.random(), k = .86 + .10*s*(1 - e*.4) + .10*n; return [255*k, 243*k, 212*k]; }); weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.repeat.set(3, 5);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(POST.r, POST.r, POST.top - .05, 64, 1, true), plain('#ffffff', { map: weave, bumpMap: weave, bumpScale: 1.2, roughness: 1, emissive: '#8a7a58', emissiveIntensity: .35 })); m.position.y = (POST.top + .05)/2; shaft.add(m);
+    const R = POST.r + .06; shaft.add(plush(ring(POST.top*.43), [-R, POST.top*.43 - .06, -R], [R, POST.top*.43 + .06, R], .012, '#e9dcc3', '#f7efdf', .022, 60000));
+    shaft.add(plush((x, y, z) => { const a = Math.hypot(x, z) - POST.r - .022 + .026, b = Math.abs(y - POST.top + .012) - .040 + .026; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - .026; }, [-R, POST.top - .09, -R], [R, POST.top + .07, R], .014, '#e9dcc3', '#f7efdf', .022, 42000));
+    cord = new THREE.Mesh(new THREE.CylinderGeometry(.0042, .0042, 1, 6), plain('#cdbd9c', { roughness: 1 })); shaft.add(cord);
+    pom = plush((x, y, z) => Math.hypot(x, y, z) - POST.ball*.78, [-.075, -.075, -.075], [.075, .075, .075], .008, '#e2cfa8', '#fff6e4', .032, 170000); shaft.add(pom);
   }
-  const tap = (x, z) => { bob.v.x += x; bob.v.z += z; }, low = POST.top + .04, M0 = new THREE.Matrix4();
-  function sway(dt) {
-    const n = Math.max(1, Math.ceil(dt*240)), e = dt/n; for (let i = 0; i < n; i++) { bob.v.addScaledVector(bob.p, -190*e).multiplyScalar(Math.exp(-1.7*e)); bob.p.addScaledVector(bob.v, e); } bob.p.clampLength(0, .20); bob.v.clampLength(0, 3.4);
-    const L = POST.up - low, d = bob.p.length(), y = Math.sqrt(Math.max(L*L - d*d*.8, .01)); pom.position.set(bob.p.x, low + y, bob.p.z); pom.rotation.set(bob.p.z*2.4, 0, -bob.p.x*2.4); const h = y - POST.ball*.5; coil.matrix.set(1, bob.p.x*h/y, 0, 0, 0, h, 0, low, 0, bob.p.z*h/y, 1, 0, 0, 0, 0, 1); coil.matrixWorldNeedsUpdate = true;
-    bob.at.copy(pom.position).applyMatrix4(shaft.matrixWorld);
+  const tap = (x, z) => { bob.v.x += x; bob.v.z += z; }, UPV = V(0, 1, 0), dirV = V();
+  function sway(dt) {                                                    // a ball on a string: swings, knocks against the post, comes to rest
+    const n = Math.max(1, Math.ceil(dt*240)), e = dt/n, L = string, near = POST.r + POST.ball + .008; for (let i = 0; i < n; i++) { bob.v.addScaledVector(bob.p, -26*e).multiplyScalar(Math.exp(-.75*e)); bob.p.addScaledVector(bob.v, e); const x = hang.x + bob.p.x, z = hang.z + bob.p.z, d = Math.hypot(x, z); if (d < near) { const nx = x/(d || 1), nz = z/(d || 1), k = bob.v.x*nx + bob.v.z*nz; bob.p.x += nx*(near - d); bob.p.z += nz*(near - d); if (k < 0) { bob.v.x -= nx*k*1.5; bob.v.z -= nz*k*1.5; } } } bob.p.y = bob.v.y = 0; bob.p.clampLength(0, L*.86);
+    const d = bob.p.length(); pom.position.set(hang.x + bob.p.x, hang.y - Math.sqrt(L*L - d*d), hang.z + bob.p.z); pom.rotation.set(bob.p.z*3, 0, -bob.p.x*3); dirV.copy(hang).sub(pom.position); cord.scale.y = dirV.length(); cord.position.copy(pom.position).addScaledVector(dirV, .5); cord.quaternion.setFromUnitVectors(UPV, dirV.normalize()); bob.at.copy(pom.position).applyMatrix4(shaft.matrixWorld);
   }
+  const ground = (x, z) => post.pop < .5 ? 0 : POST.base*.92*ss(POST.half + .05, POST.half - .03, Math.max(Math.abs(x - POST.x), Math.abs(z - POST.z)));          // paws stand on the plush foot, not in it
+
+  /* ---- paper confetti for a goal ---- */
+  const bits = (() => { const n = 130, m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.030, .020), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n), C = ['#e4574c', '#f2b63d', '#5f9ea0', '#f7efe0', '#ef8f9c', '#7fb069'].map(c => new THREE.Color(c)); for (let i = 0; i < n; i++) m.setColorAt(i, C[i % C.length]); m.frustumCulled = false; m.visible = false; scene.add(m); return { m, n, t: 99, p: Array.from({ length: n }, () => ({ p: V(), v: V(), r: V(), w: V() })) }; })(), bM = new THREE.Matrix4(), bQ = new THREE.Quaternion(), bE = new THREE.Euler(), one = V();
+  function burst() { bits.t = 0; bits.m.visible = true; const gx = GOAL.gx, gz = GOAL.gz; bits.p.forEach((b, i) => { const s = i % 2 ? 1 : -1, w = GOAL.w/2*s; b.p.set(gx*GOAL.d + gz*w, .05, gz*GOAL.d - gx*w); const a = Math.random()*6.28, k = Math.random()*.75; b.v.set(Math.cos(a)*k - gx*.75, 2.5 + Math.random()*1.5, Math.sin(a)*k - gz*.4); b.r.set(a, a*2, a*3); b.w.set(Math.random()*12 - 6, Math.random()*12 - 6, Math.random()*8 - 4); }); }
+  function flutter(dt) { if (!bits.m.visible) return; bits.t += dt; if (bits.t > 5) { bits.m.visible = false; return; } bits.p.forEach((b, i) => { b.v.y -= 5*dt; const f = Math.exp(-dt*1.5); b.v.x *= f; b.v.z *= f; if (b.v.y < -.55) b.v.y = -.55; b.p.addScaledVector(b.v, dt); if (b.p.y < .008) { b.p.y = .008; b.v.set(0, 0, 0); b.r.x = Math.PI/2; b.r.y = 0; } else { b.r.addScaledVector(b.w, dt); b.p.x += Math.sin(bits.t*5 + i)*.12*dt; } one.setScalar(ss(5, 4.2, bits.t)); bE.set(b.r.x, b.r.y, b.r.z); bM.compose(b.p, bQ.setFromEuler(bE), one); bits.m.setMatrixAt(i, bM); }); bits.m.instanceMatrix.needsUpdate = true; }
 
   /* ---- tennis ball ---- */
   const tennis = (() => {
@@ -104,7 +108,7 @@ export function makeToys(scene, furry, moves) {
   function update(dt, name) {
     rug.on = name === 'awake'; post.on = name === 'post'; goal.on = name === 'foot';
     for (const P of pops) { P.pop = P.on ? Math.min(1, P.pop + dt*2.6) : Math.max(0, P.pop - dt*4.5); P.g.visible = P.pop > 0; if (P.g.visible) { const k = P.pop - 1, s = P.on ? 1 + 2.2*k*k*k + 1.2*k*k : P.pop; P.g.scale.setScalar(Math.max(s, .001)); } }
-    if (postG.visible) sway(dt); if (goalG.visible) billow(dt);
+    if (postG.visible) sway(dt); if (goalG.visible) billow(dt); if (name !== 'foot') bits.m.visible = false; flutter(dt);
   }
-  return { update, doze, rug, post, goal, net, bob, tap, shaft, foot, tennis };
+  return { rest: hang, update, ground, burst, doze, rug, post, goal, net, bob, tap, shaft, foot, tennis };
 }
