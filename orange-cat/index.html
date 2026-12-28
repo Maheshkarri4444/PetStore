@@ -22,8 +22,9 @@
   #moves button[aria-pressed=true] { background: #4a2f20; color: #fff; }
   #moves button:focus-visible { outline: 3px solid #4a2f20; outline-offset: 3px; }
   #moves button:disabled { opacity: .42; cursor: default; box-shadow: none; transform: none; }
-  @media (max-width: 1120px) { #moves { gap: 8px; } #moves button { padding: 0 17px; } }
-  @media (max-width: 760px) { #moves { gap: 8px; bottom: max(16px, env(safe-area-inset-bottom)); } #moves button { min-height: 44px; padding: 0 16px; font-size: 15px; } }
+  @media (max-width: 1240px) { #moves { gap: 6px; } #moves button { padding: 0 13px; font-size: 15px; } }
+  @media (max-width: 960px) { #moves { padding: 0 12vw; gap: 8px; } }
+  @media (max-width: 760px) { #moves { padding: 0 12px; bottom: max(16px, env(safe-area-inset-bottom)); } #moves button { min-height: 44px; padding: 0 16px; font-size: 15px; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -33,7 +34,7 @@
 </script>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="A cute, fluffy orange tabby cat, sitting with its tail curled beside it and looking at you. It can lie down, raise a paw to say hi, walk about meowing, run, sleep on a cushion and stretch, use a scratching post, play with a football and a tennis ball, and eat its food and drink its milk."></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="A cute, fluffy orange tabby cat, sitting with its tail curled beside it and looking at you. It can lie down, raise a paw to say hi, walk about meowing, run, sleep on a cushion and stretch, use a scratching post, play with a football and a tennis ball, eat its food and drink its milk, and play with balloons until one goes bang."></canvas>
 <p id="wait">Brushing the cat…</p>
 <p id="hint" role="status"></p>
 <div id="moves" role="group" aria-label="Things the cat can do">
@@ -46,6 +47,7 @@
   <button type="button" data-do="foot" aria-pressed="false">Football</button>
   <button type="button" data-do="ball" aria-pressed="false">Tennis ball</button>
   <button type="button" data-do="food" aria-pressed="false">Food</button>
+  <button type="button" data-do="balloon" aria-pressed="false">Balloons</button>
 </div>
 <script type="module" src="cat.js"></script>
 </body>
