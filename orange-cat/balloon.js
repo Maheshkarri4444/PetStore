@@ -1,7 +1,7 @@
 // Three balloons tied to the floor, just as high as the cat's face. It taps one with its nose, eyes closed, lost in the game; then it puts up a paw, and bang: it is off before the pieces have come down.
 import * as THREE from 'three';
 
-const R = .165, RY = .200, UPTO = .885, KNOT = RY + .022, SEG = 12, H = 1.12, SPOT = { x: -.46, z: -.28 }, GAP = .785;          // the size of a balloon, how high it floats; where the cat stands and which way it looks
+const R = .165, RY = .200, UPTO = .885, KNOT = RY + .022, SEG = 12, H = 1.12, SPOT = { x: -.40, z: -.26 }, GAP = .755;          // the size of a balloon, how high it floats; where the cat stands and which way it looks
 
 export function makeBalloons({ scene, act, me, want, begin, face, toward, skull, hint, shared, V, clamp, lerp, ss, wrap, HOME }) {
   const tmp = V(), tmp2 = V(), UP = V(0, 1, 0), q = new THREE.Quaternion(), swell = (t, a, b, c, d) => ss(a, b, t)*ss(d, c, t), all = new THREE.Group(), E = { on: false, pop: 0, bang: 9 }; all.visible = false; scene.add(all);
@@ -57,32 +57,36 @@ export function makeBalloons({ scene, act, me, want, begin, face, toward, skull,
   const noseV = V();
 
   /* ---- what the cat does ---- */
-  const go = k => { act.stage = k; act.u = 0; act.b = 0; }, c = Math.cos(H), s = Math.sin(H), world = (x, y, z) => ({ x: me.x + x*c + z*s, y, z: me.z - x*s + z*c }), TAPS = 6, T = 1.18, NOSE = .16;
+  const go = k => { act.stage = k; act.u = 0; act.b = 0; }, c = Math.cos(H), s = Math.sin(H), world = (x, y, z) => ({ x: me.x + x*c + z*s, y, z: me.z - x*s + z*c }), TAPS = 6;
   function play(dt) {
     act.u += dt; act.t += dt; const u = act.u, b = B[0]; want.sit = 0; want.focus = [.10, 0]; want.zoom = me.dine; want.tilt = 0; want.smile = .7;
     if (act.stage === 0) {                                               // to its place; the balloons come up in front of it
       if (!act.b) { if (toward(SPOT.x, SPOT.z, 1.2, 5) < .05) act.b = 1; } else { want.v = 0; face(H, 7, 5); }
-      if (!E.on && (act.b || me.x < -.26)) bring(); want.eye = E.on ? b.p : null; if (act.b && Math.abs(wrap(H - me.h)) < .05 && E.pop >= 1 && me.sit < .02) go('look'); }
-    else if (act.stage === 'look') { want.eye = b.p; want.tail = .3; want.neck = [0, .02 + .05*ss(.2, .7, u)]; want.tilt = -.12*swell(u, .1, .35, .55, .8); if (u > .75) { go('nose'); act.n = -1; } }
+      if (!E.on && act.b && Math.abs(wrap(H - me.h)) < .30 && me.v < .15) bring(); want.eye = E.on ? b.p : null; if (act.b && Math.abs(wrap(H - me.h)) < .05 && E.pop >= 1 && me.sit < .02) go('look'); }
+    else if (act.stage === 'look') { face(H, 7, 5); want.eye = b.p; want.tail = .3; want.neck = [0, .02]; want.tilt = -.12*swell(u, .1, .35, .55, .8); if (u > .75) { go('nose'); act.n = -1; } }
     else if (act.stage === 'nose') {                                     // stretches its neck, a soft push with the nose, and it swings away and comes back for the next; the eyes fall shut, it is so nice
-      const n = Math.floor(u/T), f = u/T - n, p = swell(f, .02, .30, .38, .74), k = [1, .85, 1.1, .9, 1.1, 1][n] ?? 0; want.gaze = 0; want.watch = b.p; want.neck = [.012 + .012*p, .03 + .125*p*k]; want.long = .035*p*k; want.nod = -.05 - .10*p*k + .05*swell(f, .5, .7, .8, 1); want.tilt = .07*Math.sin(u*2.66); want.side = .05*Math.sin(u*1.7);
-      want.happy = want.close = u > T*.75 ? 1 : 0; want.blush = ss(T, T*2, u); want.smile = 1; want.tail = .45; if (act.n !== n && f > .10 && f < .55 && b.touched) { act.n = n; tmp.set(s, 0, c); const v = b.v.dot(tmp); b.v.addScaledVector(tmp, Math.max(0, .92*k - v)); }
-      if (n >= TAPS) { go('paw'); } }
+      if (!act.b) { act.b = 1; act.q = 0; act.j = 0; act.n = -1; } act.q += dt; const off = (b.p.x - b.x)*s + (b.p.z - b.z)*c, vel = b.v.x*s + b.v.z*c; if (act.q > .68 && (off < .055 && vel < 0 || act.q > 1.7)) { act.q = 0; act.j++; }      // it waits for the balloon to come back to its nose
+      const n = act.j, f = act.q, p = swell(f, .02, .20, .24, .56), k = [1, .85, 1.1, .9, 1.1, 1][n] ?? 0; want.gaze = 0; want.watch = b.p; face(H, 7, 5); want.neck = [.004*p, .02 + .050*p*k]; want.nod = -.03 - .09*p*k + .03*swell(f, .5, .75, .9, 1.1); want.tilt = .07*Math.sin(u*2.66); want.side = .05*Math.sin(u*1.7);
+      want.happy = want.close = n || f > .8 ? 1 : 0; want.blush = ss(1.2, 2.4, u); want.smile = 1; want.tail = .45; if (act.n !== n && f > .04 && f < .6 && b.touched) { act.n = n; tmp.set(s, 0, c); b.v.addScaledVector(tmp, Math.max(0, .92*k - b.v.dot(tmp))); }
+      if (n >= TAPS) go('paw'); }
     else if (act.stage === 'paw') {                                      // opens its eyes, all soft and eager; the body comes up a little and one paw goes out to the balloon
-      const up = ss(.10, .60, u), out = ss(.45, .95, u); want.eye = b.p; want.smile = 1; want.tail = .6; want.close = want.happy = u < .12 ? 1 : 0; want.blush = 1; want.rear = .26*up; want.neck = [-.02*up, .03]; want.nod = .10*up; want.jaw = .22*out; act.pat ??= 0;
-      if (u > .22) { const bx = (b.p.x - me.x)*c - (b.p.z - me.z)*s, bz = (b.p.x - me.x)*s + (b.p.z - me.z)*c, i = 1, P = world(lerp(.12, bx + .03, out), lerp(.42, b.p.y + .015, out) + .05*Math.sin(Math.PI*out), lerp(.34, bz - R + .012, out)); want.paws[i] = P; const d = me.pawAt[i].distanceTo(b.p); if (out > .6 && d < R + .055 || u > 1.6) { bang(); go('fright'); } } }
-    else if (act.stage === 'fright') {                                   // no thinking: in one twentieth of a second the eyes are wide, the ears flat and all four feet off the floor; it turns in the air
-      const k = Math.exp(-dt*45); want.fear = 1; me.close *= k; me.happy *= k; me.blush *= k; want.smile = 0; want.jaw = .55*ss(.04, .12, u)*ss(.55, .35, u); want.gaze = 0; want.hump = .85*ss(.03, .10, u)*ss(.42, .28, u); want.tail = 0; if (act.b === 0 && u > .05) { act.b = 1; if (me.y <= 0) me.vy = 2.05; act.h0 = me.h; act.x0 = me.x; act.z0 = me.z; }
-      if (act.b) { const t = u - .05, a = ss(.02, .46, t); want.at = { x: act.x0 - .62*t - .5*t*t, z: act.z0 - .10*t, h: act.h0 + a*(-Math.PI/2 - .10 - act.h0), v: a > .5 ? 1.6 : 0 }; if (t > .20 && me.y <= 0 && a > .97) go('flee'); } }
+      const up = ss(.10, .75, u), out = ss(.14, .92, u), i = 1; face(H, 7, 5); want.eye = b.p; want.smile = 1; want.tail = .6; want.close = want.happy = u < .12 ? 1 : 0; want.blush = 1; want.rear = .24*up; want.neck = [-.02*up, .02]; want.nod = .10*up; want.jaw = .22*ss(.4, .9, u);
+      if (!act.b) { act.b = 1; const p = me.pawAt[i]; act.p0 = [(p.x - me.x)*c - (p.z - me.z)*s, p.y, (p.x - me.x)*s + (p.z - me.z)*c]; }
+      const bx = (b.p.x - me.x)*c - (b.p.z - me.z)*s, bz = (b.p.x - me.x)*s + (b.p.z - me.z)*c, a = act.p0, o = 1 - out, mix = (p, q, r) => o*o*p + 2*o*out*q + out*out*r;      // from where it stands on the floor, forward and up in one sweep, the way an arm swings from its shoulder
+      want.paws[i] = world(mix(a[0], a[0], bx + .03), mix(a[1], .20, b.p.y - .01), mix(a[2], bz - R - .03, bz - R + .015)); if (out > .7 && me.pawAt[i].distanceTo(b.p) < R + .050 || u > 1.5) { bang(); go('fright'); } }
+    else if (act.stage === 'fright') {                                   // no thinking: on the very next frame the eyes are wide, the ears flat and the feet off the floor, and it has turned round before the pieces are down
+      const k = Math.exp(-dt*70), a = ss(0, .20, u), t = Math.max(0, u - .05); want.fear = 1; me.close *= k; me.happy *= k; me.blush *= k; me.smile *= k; want.smile = 0; want.jaw = .6*ss(.30, .16, u); want.gaze = 0; want.tail = 0; want.paws = [null, null];
+      if (!act.b) { act.b = 1; if (me.y <= 0) me.vy = 1.05; act.h0 = me.h; act.x0 = me.x; act.z0 = me.z; me.fear = Math.max(me.fear, .6); }
+      want.at = { x: act.x0 - 1.0*t - 6*t*t, z: act.z0 - .10*t, h: act.h0 + a*(-Math.PI/2 - .10 - act.h0), v: 1 + 12*t }; if (u > .21) go('flee'); }
     else if (act.stage === 'flee') {                                     // and gone
-      want.fear = 1; want.gaze = 0; want.smile = 0; want.low = .25*ss(.5, 0, u); want.turn = clamp(wrap(-Math.PI/2 - .06 - me.h)*7, -4, 4); want.v = 3.7; me.v = Math.max(me.v, lerp(1.9, 3.5, ss(0, .35, u))); if (me.x < -edge()) go('away'); }
+      want.fear = 1; want.gaze = 0; want.smile = 0; want.jaw = .25; want.low = .30*ss(.35, 0, u); want.turn = clamp(wrap(-Math.PI/2 - .06 - me.h)*7, -4, 4); want.v = 5.6; me.v = Math.max(me.v, lerp(2.9, 5.2, ss(0, .20, u))); if (me.x < -edge()) go('away'); }
     else if (act.stage === 'away') { want.fear = 1; want.v = 0; want.gaze = 0; me.v *= Math.exp(-dt*12); if (u > 1.5) { face(Math.PI/2 - .1, 9, 7); if (Math.abs(wrap(Math.PI/2 - .1 - me.h)) < .1) go('peek'); } }
     else if (act.stage === 'peek') {                                     // much later a nose comes round the corner, low, step by step: is it safe?
       want.fear = lerp(.55, 0, ss(1.2, 2.6, u)); want.smile = 0; want.eye = E.on ? B[1].p : null; const near = edge() - 1.05; if (me.x < -near && !act.b) { want.low = .55; want.turn = clamp(wrap(Math.PI/2 - .1 - me.h)*5, -3, 3); want.v = .62; } else { if (!act.b) act.b = u; want.v = 0; want.low = .45*ss(1.4, .6, u - act.b); want.tilt = .14*swell(u - act.b, .3, .5, 1.0, 1.3); if (u - act.b > .9) E.on = false; if (u - act.b > 1.5) go('home'); } }
     else { want.smile = .4; if (!act.b) { if (toward(0, 0, 1.15, 5) < .08) act.b = 1; } else begin('idle'); }
   }
   const edge = () => me.half/me.dine + 1.05;
-  function bring() { E.on = true; E.pop = 0; E.bang = 9; bits.m.visible = star.visible = false; for (const b of B) { b.on = true; b.p.set(b.x, b.L*.35, b.z); b.v.set(0, 0, 0); b.touched = false; b.rope.forEach((r, k) => { r.p.set(b.x, .02 + k*.012, b.z); r.o.copy(r.p); }); } }
+  function bring() { E.on = true; const X = me.x + Math.sin(H)*GAP, Z = me.z + Math.cos(H)*GAP; [[0, 0], [.40, -.24], [.74, .04]].forEach(([x, z], i) => { const b = B[i]; b.x = b.foot.position.x = b.sh.position.x = X + x; b.z = b.foot.position.z = b.sh.position.z = Z + z; }); E.pop = 0; E.bang = 9; bits.m.visible = star.visible = false; for (const b of B) { b.on = true; b.p.set(b.x, b.L*.35, b.z); b.v.set(0, 0, 0); b.touched = false; b.rope.forEach((r, k) => { r.p.set(b.x, .02 + k*.012, b.z); r.o.copy(r.p); }); } }
   const leave = () => { E.on = false; };
   return { play, update, leave, bang, B, E, noseAt };
 }
