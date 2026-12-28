@@ -141,15 +141,17 @@ export function makeFood({ scene, act, me, want, begin, face, toward, skull, hin
       want.sit = 1; want.smile = 1; want.tail = .3; lick(u, .7); lick(u, 1.6); lick(u, 4.4); want.happy = want.close = u > 2.5 && u < 4.1 ? 1 : 0; want.blush = ss(2.2, 2.7, u)*ss(4.9, 4.3, u); if (u > 3 && E.pour < 0) hint('Tap the packet to feed it again'); if (E.pour >= 0) go('watch'); else if (u > 13) { go('hungry'); } }
   }
   const swell = (t, a, b, c, d) => ss(a, b, t)*ss(d, c, t);
-  /* one mouthful: down into the bowl, two quick bites, a little way up, and a good crunch */
+  /* the head goes down and stays down: bite after bite without a stop, the muzzle pushing about in the food. Only once, half way through, it looks up and has a good chew, and then it goes on until the bowl is empty */
+  const BITE = .40, PER = 4;
   function eat(dt) {
-    if (!act.b) { want.eye = me.bow < .2 ? foodW : null; want.smile = 1; if (stepUp(foodW, dt) || act.u > 6) { act.b = 1; act.u = 0; act.n = 0; act.trim = 0; act.from = mouthAt(bite).y; act.low = .12; } return; }
-    const u = act.u, pile = kib.filter(b => b.state === 1), t1 = act.n ? .42 : .62, each = .34, t2 = t1 + each*2, t3 = t2 + .45, up = act.n % 3 === 2, end = t3 + (up ? 1.25 : .85); let top = low + .02; for (const b of pile) if (Math.hypot(b.p.x - FOOD.x, b.p.z - FOOD.z) < .17) top = Math.max(top, b.p.y); act.low = ease(act.low, top*K + .024, 6, dt);
-    const high = up ? .44 : .235; let y; want.smile = .8; if (u < t1) { y = lerp(act.from, act.low, smooth(u/t1)); want.jaw = .55*ss(t1 - .2, t1, u); }
-    else if (u < t2) { const q = (u - t1)/each, k = Math.floor(q), f = q - k, was = (u - dt - t1)/each - k; y = act.low + .018*(1 - Math.sin(Math.PI*f)); want.jaw = f < .45 ? .60 : f > .85 && !k ? .45 : .03; E.nuzzle = 1; if (f >= .45 && was < .45 && pile.length) { const last = pile.length <= 22 ? Math.ceil(pile.length/(2 - k)) : 10; local(mouthAt(tip)); pile.map(b => [b.p.distanceTo(tip), b]).sort((a, b) => a[0] - b[0]).slice(0, last).forEach(([, b], i) => { b.state = 2; b.t = -i*.010; }); E.left = Math.max(.5, pile.length - last); } }
-    else y = lerp(act.low, high, smooth((u - t2)/.45)) + .006*Math.sin(u*15)*ss(t3 - .1, t3, u)*ss(end, end - .2, u);
-    if (u > t2 + .12 && u < end - .15) { want.jaw = .15 + .15*Math.sin((u - t2)*17); want.nod2 = 1; } if (E.nuzzle) E.stir = 1.2; lower(foodW, y, dt, u > t1 && u < t2); if (u > t2) { want.happy = 1; want.close = swell(u, t2 + .1, t2 + .3, end - .3, end - .1); } if (up && u > t3) lick(u, end - .55, .5);
-    if (u >= end) { act.n++; act.u = 0; act.from = y; if (!pile.length) { E.left = 0; go('drink'); } }
+    if (!act.b) { want.eye = me.bow < .2 ? foodW : null; want.smile = 1; if (stepUp(foodW, dt) || act.u > 6) { act.b = 1; act.u = 0; act.n = 0; act.k = 0; act.trim = 0; act.from = mouthAt(bite).y; act.low = .12; } return; }
+    const u = act.u, pile = kib.filter(b => b.state === 1), next = () => { act.from = mouthAt(bite).y; act.k++; act.u = 0; act.n = 0; }; let top = low + .02; for (const b of pile) if (Math.hypot(b.p.x - FOOD.x, b.p.z - FOOD.z) < .17) top = Math.max(top, b.p.y); act.low = ease(act.low, top*K - .002, 3, dt); want.smile = .8;
+    if (act.k === 1) {                                                   // the one look up, cheeks full
+      const T = 2.3; lower(foodW, lerp(act.from, .46, smooth(u/.6)), dt, false); want.jaw = u > .25 && u < T - .2 ? .15 + .15*Math.sin(u*16) : 0; want.happy = 1; want.close = swell(u, .55, .75, 1.65, 1.85); if (u > T) next(); return; }
+    const down = act.k ? .50 : .62, t = u - down, on = ss(0, .25, t); if (t < 0) { lower(foodW, lerp(act.from, act.low + .008, smooth(u/down)), dt, false); want.jaw = .50*ss(down - .2, down, u); return; }
+    const q = t/BITE, n = Math.floor(q), f = q - n, dip = Math.sin(Math.PI*f)**2; lower(foodW, act.low + .008, dt, true); want.nod += (.135*dip - .055)*on; want.side = (.075*Math.sin(t*1.25) + .03*Math.sin(t*2.9))*on; want.jaw = f < .40 ? .52 : f < .62 ? .03 : .20 + .10*Math.sin(f*30); E.nuzzle = 1; E.stir = 1.2;
+    if (act.n <= n && f >= .45) { act.n = n + 1; local(mouthAt(tip)); pile.map(b => [b.p.distanceTo(tip), b]).sort((a, b) => a[0] - b[0]).slice(0, pile.length < 7 ? pile.length : PER).forEach(([, b], i) => { b.state = 2; b.t = -i*.014; }); }
+    if (!pile.length && f > .8) { E.left = 0; go('drink'); } else { E.left = Math.max(.5, pile.length); if (!act.k && pile.length <= KIB*.45 && f > .85) next(); }
   }
   function leave() { E.pour = -1; E.left = 0; E.nuzzle = 0; }
   function bring() { E.pour = -1; E.left = E.out = 0; E.level = 1; for (const k of kib) k.state = 0; }
