@@ -29,43 +29,43 @@ export function makePlay({ act, me, want, begin, face, toward, settle, route, to
     else if (act.stage === 3) { want.gaze = 0; want.lie = want.curl = want.close = 1; want.doze = 1; want.smile = .5; if (u > 7) { go(4); } }
     else if (act.stage === 4) {                                           // the whole of it gets up, still half asleep: heavy lids, the head hanging; and without a stop it goes on into the stretch
       if (u < .05) hint(''); want.lie = u < .12 ? 1 : 0; want.curl = 1 - ss(.02, .40, u); want.close = lerp(1, .56, ss(.15, .60, u)) + .30*swell(u, .70, .82, .84, 1.0); want.drowsy = 1; want.nod = .07*ss(.2, .6, u); want.tilt = .10*ss(.3, .7, u); want.gaze = 0; want.smile = .4; if (u > 1.12) go(6); }
-    else if (act.stage === 6) {                                           // the bottom goes up while the chest stays down and both arms reach out long; then up and forward onto them, each hind leg pulled out behind in turn; a round back; a quick shake
-      want.gaze = 0; const bow = swell(u, -.10, .50, 1.55, 2.05), y = swell(u, .55, .90, 1.25, 1.50), on = swell(u, 1.90, 2.25, 3.25, 3.55), hump = swell(u, 3.40, 3.75, 4.10, 4.45), quiver = Math.sin(u*46)*.010*(swell(u, .70, .90, 1.30, 1.50) + swell(u, 2.3, 2.5, 3.0, 3.25));
-      want.bow = 1.32*bow; want.long = .26*bow + .20*on - .10*hump + quiver; want.jaw = .95*y; want.close = Math.max(.56*ss(2.1, 1.6, u), swell(u, .40, .60, 1.45, 1.70), swell(u, 2.15, 2.3, 3.2, 3.4), swell(u, 3.5, 3.7, 4.1, 4.3), swell(u, 4.48, 4.55, 5.05, 5.2)); want.drowsy = ss(1.9, 1.5, u); want.nod = .07*ss(.35, 0, u) - .42*bow - .24*on + .42*hump; want.neck = bow > .01 || on > .01 ? [.03*on, .06*bow + .07*on] : null;
-      want.hind = [swell(u, 1.95, 2.25, 2.50, 2.72), swell(u, 2.65, 2.95, 3.20, 3.42)]; want.hump = hump; want.shake = swell(u, 4.45, 4.60, 4.85, 5.20); want.smile = .7; if (u > 5.3) go(7); }
+    else if (act.stage === 6) {                                           // first the front: the chest goes forward and up over the arms, each hind leg drawn out behind in turn; then it sinks back, chest down, arms out long and the bottom high in the air, with a big yawn; a round back; a quick shake
+      want.gaze = 0; const on = swell(u, -.10, .32, 1.42, 1.80), bow = swell(u, 1.55, 2.10, 3.10, 3.60), y = swell(u, 2.15, 2.50, 2.85, 3.10), hump = swell(u, 3.45, 3.80, 4.15, 4.50), quiver = Math.sin(u*46)*.010*(swell(u, .40, .6, 1.15, 1.35) + swell(u, 2.30, 2.50, 2.90, 3.10));
+      want.bow = 1.32*bow; want.long = .26*bow + .30*on - .10*hump + quiver; want.jaw = .95*y; want.close = Math.max(.56*ss(2.2, 1.7, u), swell(u, .25, .5, 1.25, 1.5), swell(u, 2.05, 2.25, 3.05, 3.3), swell(u, 3.55, 3.75, 4.15, 4.35), swell(u, 4.53, 4.60, 5.10, 5.25)); want.drowsy = ss(2.2, 1.7, u); want.nod = .07*ss(.35, 0, u) - .42*bow - .24*on + .42*hump; want.neck = bow > .01 || on > .01 ? [.05*on, .06*bow + .10*on] : null;
+      want.hind = [swell(u, .02, .34, .68, .96), swell(u, .62, .92, 1.32, 1.58)]; want.hump = hump; want.shake = swell(u, 4.50, 4.65, 4.90, 5.25); want.smile = .7; if (u > 5.35) go(7); }
     else { want.gaze = 1; face(HOME + .1, 5); if (Math.abs(wrap(HOME + .1 - me.h)) < .12) act.b = 1; want.sit = act.b; want.smile = 1; want.happy = want.close = u > 1.5 && u < 2.6 ? 1 : 0; want.blush = ss(1.2, 1.7, u)*ss(3.0, 2.5, u); if (u > 3.4) begin('idle'); }
   }
 
   /* ------------------------------------------------------------------ the scratching post */
   const PH = POST.ph, REACH = .565, spot = V(POST.x - Math.sin(PH)*REACH, 0, POST.z - Math.cos(PH)*REACH);
-  const AWAY = .97, stand = d => ({ x: POST.x - Math.sin(PH)*d, z: POST.z - Math.cos(PH)*d }), WAIT = stand(AWAY), eyeAt = V();
+  const AWAY = .97, stand = d => ({ x: POST.x - Math.sin(PH)*d, z: POST.z - Math.cos(PH)*d }), WAIT = stand(AWAY), eyeAt = V(), watchAt = V();
   /* nothing goes through the post: head, chest and hips are kept outside its shaft. Up against it, the reach itself keeps the distance */
   function solid(dt) {
     const k = toys.post.pop*ss(.60, .12, me.rear); if (k < .02 || toys.post.pop < .3) return; const c = Math.cos(me.h), s = Math.sin(me.h);
     for (const [z, y, r] of [[.50, .80, .26], [.18, .50, .23], [-.10, .50, .24], [-.40, .50, .26], [-.80, .80, .05]]) { const x0 = me.x + s*z - POST.x, z0 = me.z + c*z - POST.z, d = Math.hypot(x0, z0) || 1, m = (POST.R(y - .1) + r) - d; if (m > 0) { const w = Math.min(m*Math.min(1, k*1.5), dt*1.5); me.x += x0/d*w; me.z += z0/d*w; } }
   }
-  const beside = () => { const d = lerp(AWAY, REACH, ss(.15, .95, me.rear)), p = stand(d), k = 1 - Math.exp(-lerp(4, 14, act.stage !== 2 ? ss(.2, 1, act.u) : 1)*act.dt); return { x: lerp(me.x, p.x, k), z: lerp(me.z, p.z, k), h: me.h + wrap(PH - me.h)*(1 - Math.exp(-act.dt*8)), v: 0 }; };          // the nearer to upright, the closer it stands
+  const beside = () => { const d = lerp(AWAY, REACH, ss(.15, .95, me.rear)), p = stand(d), k = 1 - Math.exp(-(act.stage === 1 ? lerp(7, 18, ss(0, .3, act.u)) : lerp(4, 14, act.stage === 3 ? ss(.2, 1, act.u) : 1))*act.dt); return { x: lerp(me.x, p.x, k), z: lerp(me.z, p.z, k), h: me.h + wrap(PH - me.h)*(1 - Math.exp(-act.dt*8)), v: 0 }; };          // the nearer to upright, the closer it stands
   function onPost(side, y, off = 0) { const x = side*.062, z = REACH - Math.sqrt(POST.R(y)**2 - x*x) - .010 - off, c = Math.cos(PH), s = Math.sin(PH); return { x: spot.x + x*c + z*s, y, z: spot.z - x*s + z*c }; }
   function scratch(dt) {
-    act.u += dt; const u = act.u; want.sit = 0; want.focus = [.54, 0]; want.zoom = me.high*.96; act.dt = dt; eyeAt.set(POST.x + toys.rest.x, POST.up, POST.z + toys.rest.z).lerp(toys.bob.at, .07); want.share = .72; want.tall = me.tallY; want.tilt = 0; want.tail = .3;
+    act.u += dt; const u = act.u; want.sit = 0; want.focus = [.54, 0]; want.zoom = me.high*.96; act.dt = dt; eyeAt.set(POST.x + toys.rest.x, POST.up, POST.z + toys.rest.z).lerp(toys.bob.at, .07); watchAt.set(POST.x + toys.rest.x, POST.up, POST.z + toys.rest.z).lerp(toys.bob.at, .20); want.share = .72; want.tall = me.tallY; want.tilt = 0; want.tail = .3;
     if (act.stage === 0) {
       const wx = WAIT.x - me.x, wz = WAIT.z - me.z, l = Math.hypot(wx, wz) || 1, t = clamp(((POST.x - me.x)*wx + (POST.z - me.z)*wz)/l/l), qx = me.x + wx*t - POST.x, qz = me.z + wz*t - POST.z, q = Math.hypot(qx, qz) || 1;
       if (q < .70 && t > .05 && !act.b) toward(POST.x + qx/q*.95, POST.z + qz/q*.95, WALK*1.3, 5);          // the post is in the way: round it
       else if (toward(WAIT.x, WAIT.z, WALK*1.3, 5) < .15 || act.b) { act.b = 1; want.v = 0; face(PH, 7, 4); if (Math.abs(wrap(PH - me.h)) < .05 && me.sit < .02 && toys.post.pop >= 1) go(1); }
-      if (toys.post.on) { want.eye = eyeAt; want.watch = toys.bob.at; } return; }
+      if (toys.post.on) { want.eye = eyeAt; want.watch = watchAt; } return; }
     if (act.stage < 3) { want.at = beside(); want.rear = 1; }
     const HI = 1.38, LO = 1.02;
     if (act.stage === 1) {                                               // up it goes, as long as it can make itself; then claws in and down: one paw, then the other
-      const T = Math.max(0, u - 1.25), rate = 2.2, k = ss(0, .3, T); want.paws = [-1, 1].map((s, i) => { const p = (T*rate + i*.5) % 1, d = p/.55, down = p < .55, up = down ? 0 : (p - .55)/.45, y = down ? lerp(HI, LO, d*d*(3 - 2*d)) : lerp(LO, HI, ss(0, 1, up)); return onPost(s, lerp(lerp(.98, HI, ss(.1, .75, u)), y, k), up ? .055*Math.sin(up*Math.PI)*k : 0); });
-      const f = Math.sin(T*rate*Math.PI*4); want.long = lerp(.17*ss(.25, .8, u), .13 - .05*f, k); want.pull = (.5 + .5*f)*k; toys.shaft.rotation.z = -.0035*f*k; want.eye = eyeAt; want.watch = toys.bob.at; want.side = -.06; want.happy = want.close = swell(u, .55, .75, 1.15, 1.35); want.smile = .9; if (u > 5.4) { toys.shaft.rotation.z = 0; go(2); act.hitT = -1; }
+      const T = Math.max(0, u - .46), rate = 2.2, k = ss(0, .22, T), hit = ss(.16, .46, u); if (u > .10) want.paws = [-1, 1].map((s, i) => { const p = (T*rate + i*.5) % 1, d = p/.55, down = p < .55, up = down ? 0 : (p - .55)/.45, y = down ? lerp(HI, LO, d*d*(3 - 2*d)) : lerp(LO, HI, ss(0, 1, up)), y0 = i ? lerp(HI, LO, .97) : HI, q = onPost(s, lerp(y0, y, k), up ? .055*Math.sin(up*Math.PI)*k : 0), c = world(s*.075, .80, .34); return { x: lerp(c.x, q.x, hit), y: lerp(c.y, q.y, hit), z: lerp(c.z, q.z, hit) }; });          // the paws come up in front of the chest and land on the rope as the body arrives; the first pull follows at once
+      const f = Math.sin(T*rate*Math.PI*4); want.long = lerp(.15*ss(.10, .46, u), .13 - .05*f, k); want.pull = (.5 + .5*f)*k; toys.shaft.rotation.z = -.0035*f*k; want.eye = eyeAt; want.watch = watchAt; want.side = -.06; want.happy = want.close = swell(u, 1.5, 1.7, 2.5, 2.7); want.smile = .9; if (u > 4.9) { toys.shaft.rotation.z = 0; go(2); act.hitT = -1; }
     } else if (act.stage === 2) {                                        // reaches up for the ball on its string and pats it, left and right
-      const B = toys.bob.at, T = .58, wait = .35, q = (u - wait)/T, n = Math.floor(q), p = q - n, i = n & 1; want.eye = eyeAt; want.watch = B; want.side = -.04; want.smile = 1; want.long = .11 + .04*Math.sin(p*Math.PI); want.neck = [.02, -.03]; want.paws = [onPost(-1, 1.14), onPost(1, 1.14)];
+      const B = toys.bob.at, T = .58, wait = .35, q = (u - wait)/T, n = Math.floor(q), p = q - n, i = n & 1; want.eye = eyeAt; want.watch = watchAt; want.side = -.04; want.smile = 1; want.long = .11 + .04*Math.sin(p*Math.PI); want.neck = [.02, -.03]; want.paws = [onPost(-1, 1.14), onPost(1, 1.14)];
       if (n >= 0 && n < 7) {
         const s = i ? 1 : -1, big = n === 6, c = Math.cos(PH), a = Math.sin(PH), hx = POST.x + toys.rest.x - me.x, hz = POST.z + toys.rest.z - me.z, bx = hx*c - hz*a, bz = hx*a + hz*c, side = big ? .20 : .16, x = bx + (p < .40 ? s*side*ss(0, .28, p) : lerp(s*side, -s*.04, ss(.40, .60, p))), y = lerp(1.14, POST.up - .02, ss(0, .30, p) - ss(.74, 1, p)); want.paws[i] = { ...world(x, y, bz - .035) };
         const P = me.pawAt[i]; if (act.hitT !== n && p > .40 && (B.distanceTo(P) < POST.ball + .07 || p > .58)) { act.hitT = n; const f = big ? 1.75 : 1.05; toys.tap(-s*c*f - a*f*.35, s*a*f - c*f*.35); }
       }
       if (q > 7.4) go(3);
-    } else { want.eye = u < 1.1 ? eyeAt : null; want.watch = u < 1.1 ? toys.bob.at : null; if (me.rear > .03) want.at = beside(); else { if (act.b < 1) act.b = Math.max(1, u); const k = u - act.b; if (k > .15) face(.2, 6); if (k > .7) want.sit = 1; } want.smile = 1; want.happy = want.close = u > 3.2 && u < 4.2 ? 1 : 0; want.blush = ss(2.8, 3.2, u)*ss(4.8, 4.2, u); if (u > 5.0) begin('idle'); }
+    } else { want.eye = u < 1.1 ? eyeAt : null; want.watch = u < 1.1 ? watchAt : null; if (me.rear > .03) want.at = beside(); else { if (act.b < 1) act.b = Math.max(1, u); const k = u - act.b; if (k > .15) face(.2, 6); if (k > .7) want.sit = 1; } want.smile = 1; want.happy = want.close = u > 3.2 && u < 4.2 ? 1 : 0; want.blush = ss(2.8, 3.2, u)*ss(4.8, 4.2, u); if (u > 5.0) begin('idle'); }
   }
 
   /* ------------------------------------------------------------------ balls: one flies, rolls and bounces at a time */
@@ -101,7 +101,7 @@ export function makePlay({ act, me, want, begin, face, toward, settle, route, to
       v.y -= G*dt; const n = Math.max(1, Math.ceil(v.length()*dt/.03)); for (let i = 0; i < n; i++) { p.addScaledVector(v, dt/n); bump(); }
       if (p.y < ball.r) { p.y = ball.r; const b = v.y < -.45; v.y = b ? -v.y*.60 : 0; if (b) { v.x *= .88; v.z *= .88; } } if (p.y < ball.r + .01) { const f = Math.exp(-dt*(ball.kind === 'foot' ? 1.3 : .9)); v.x *= f; v.z *= f; }
       if (ball.kind === 'foot') pitch(); else { const X = me.span*.92, d = Math.hypot(p.x/X, (p.z + .25)/.85); if (d > 1) { const nx = p.x/X/X, nz = (p.z + .25)/.7225, l = Math.hypot(nx, nz), k = (v.x*nx + v.z*nz)/l; p.x /= d; p.z = (p.z + .25)/d - .25; if (k > 0) { v.x -= nx/l*k*1.6; v.z -= nz/l*k*1.6; } } } }
-    if (ball.mode !== 'mouth') { tmp.set(v.z, 0, -v.x); const w = tmp.length(); if (w > .01) ball.mesh.rotateOnWorldAxis(tmp.divideScalar(w), w*dt/ball.r); }
+    if (ball.mode !== 'mouth' && !(ball.mode === 'carry' && ball.firm > 60)) { tmp.set(v.z, 0, -v.x); const w = tmp.length(); if (w > .01) ball.mesh.rotateOnWorldAxis(tmp.divideScalar(w), w*dt/ball.r); }
     ball.mesh.position.copy(p);
   }
 
@@ -124,7 +124,7 @@ export function makePlay({ act, me, want, begin, face, toward, settle, route, to
   const near = () => Math.hypot(ball.p.x - me.x, ball.p.z - me.z), off = () => wrap(Math.atan2(ball.p.x - me.x, ball.p.z - me.z) - me.h);
 
   /* ------------------------------------------------------------------ football: keeps it up on its nose, drops it, runs round it, a push with the nose, a kick, goal */
-  const SEAT = V(-.66, 0, -.26), FACE = .92, FRONT = V(SEAT.x + Math.sin(FACE)*.96, 0, SEAT.z + Math.cos(FACE)*.96), GC = V(GOAL.gx*(GOAL.d + .1), 0, GOAL.gz*(GOAL.d + .1));
+  const SEAT = V(-.50, 0, -.17), FACE = .92, FRONT = V(SEAT.x + Math.sin(FACE)*.96, 0, SEAT.z + Math.cos(FACE)*.96), GC = V(GOAL.gx*(GOAL.d + .1), 0, GOAL.gz*(GOAL.d + .1));
   function foot(dt) {
     act.u += dt; act.t += dt; const u = act.u; want.sit = 0; want.focus = [.24, -.12]; want.zoom = me.field; want.tail = .5; want.tilt = 0; want.smile = .8; want.eye = ball.p;
     if (!ball.on) { bring('foot'); ball.p.set(-me.span*1.2 - .5, FOOT_R, .62); ball.mode = 'rest'; act.stage = 'home'; }
@@ -134,13 +134,14 @@ export function makePlay({ act, me, want, begin, face, toward, settle, route, to
     if (S === 'home') {                                                  // to its place; the ball rolls round in front of it
       if (!act.b) { if (toward(SEAT.x, SEAT.z, WALK*1.4, 5) < .06) act.b = 1; } else { face(FACE, 7, 5); if (Math.abs(wrap(FACE - me.h)) < .06) act.b = 2; if (act.b === 2) { want.turn = 0; want.v = 0; if (ball.mode !== 'guide' && ball.p.distanceTo(tmp.copy(FRONT).setY(FOOT_R)) > .06) { ball.mode = 'guide'; ball.goal.copy(FRONT); } else if (ball.mode === 'rest' && me.sit < .02) go('perch'); } }
     } else if (S === 'perch') { want.low = act.t < 9 ? .5 : 0; want.wig = act.t < 9 ? .6 : 0; want.eye = u < 1.0 || act.t < 9 ? ball.p : null; if (u > (act.t < 9 ? .5 : 4)) { go('scoop'); hint(''); } else if (act.t >= 9 && u > .3) hint('Grab the football and throw it'); }
-    else if (S === 'scoop') {                                            // the whole body bends down to it and both hands catch hold of the ball; the mouth takes it out of the hands; and while the body is still on its way up to sitting, the ball goes from the mouth to the nose
-      const down = ss(0, .45, u), lift = ss(.98, 1.50, u), wind = swell(u, 1.02, 1.12, 1.14, 1.24), toss = ss(1.16, 1.30, u), c = Math.cos(me.h), s = Math.sin(me.h); want.sit = u > .98 ? 1 : 0; want.eye = null; want.watch = ball.p; want.gaze = 0; want.smile = 1; if (act.b === 0) { act.b = 1; act.from = ball.p.clone(); }
-      want.bow = 1.32*down*(1 - lift); want.neck = [lerp(-.15*down, .03, lift), lerp(.13*down, .04, lift)]; want.nod = lerp(.46*down, -.10, lift) + .14*wind - .42*toss; want.jaw = lerp(.85*ss(.30, .60, u), .50, ss(.80, .95, u))*(1 - toss);
-      skull.localToWorld(tmp.set(0, -.470, .560)); const dx = act.from.x - tmp.x, dz = act.from.z - tmp.z, gap = dx*s + dz*c, k = ss(.68, .98, u), hug = swell(u, .30, .50, .96, 1.10); if (u < .92) want.v = clamp(gap*6, -.5, .8);
-      ball.mode = 'carry'; ball.goal.copy(act.from).setY(FOOT_R + .035*ss(.42, .66, u)).lerp(tmp, k); if (ball.goal.y < FOOT_R) ball.goal.y = FOOT_R; ball.firm = lerp(26, 90, ss(.90, 1.02, u));
-      const bx = (ball.p.x - me.x)*c - (ball.p.z - me.z)*s, bz = (ball.p.x - me.x)*s + (ball.p.z - me.z)*c, W = lerp(.29, .180, hug); if (u > .06 && u < 1.06) want.paws = [-1, 1].map(q => world(bx + q*W, lerp(.06, ball.p.y + .02, ss(.05, .35, u)), bz - .04));
-      if (u > 1.24) { air.n = 7; air.dur = air.left = .60; air.hit = 9; ball.mode = 'air'; go('juggle'); } }
+    else if (S === 'scoop') {                                            // it goes up to the ball and bends its head down over it, paws still on the floor; then the hands open and catch hold of it; the mouth comes over the top and pulls it back; and while the body is still on its way up to sitting, the ball goes from the mouth to the nose
+      const down = ss(0, .50, u), lift = ss(1.74, 2.26, u), wind = swell(u, 1.78, 1.88, 1.90, 2.00), toss = ss(1.92, 2.06, u), pull = swell(u, 1.12, 1.24, 1.62, 1.80), c = Math.cos(me.h), s = Math.sin(me.h); want.sit = u > 1.74 ? 1 : 0; want.keep = 1; want.eye = null; want.watch = ball.p; want.gaze = 0; want.smile = 1; if (act.b === 0) { act.b = 1; act.from = ball.p.clone(); act.dip = 0; }
+      const over = 1 - ss(1.74, 1.96, u); skull.localToWorld(tmp.set(0, lerp(-.470, -.655, over), lerp(.560, .490, over))); if (u > .15 && u < 1.05) act.dip = clamp(act.dip + clamp(FOOT_R + .012 - tmp.y, -.1, .1)*7*dt, -.26, .16);          // just as low as it takes for the mouth to sit on the ball
+      want.bow = 1.10*down*(1 - lift); want.neck = [lerp(act.dip, .03, lift), lerp(.12*down, .04, lift)]; want.nod = lerp(.40*down - .10*pull, -.10, lift) + .14*wind - .42*toss; want.jaw = lerp(.85*ss(.62, .92, u), .50, ss(1.0, 1.12, u))*(1 - toss);
+      const dx = act.from.x - tmp.x, dz = act.from.z - tmp.z, gap = dx*s + dz*c, k = ss(.92, 1.10, u), open = ss(.54, .74, u), shut = swell(u, .78, .94, 1.66, 1.78); want.v = u < 1.04 ? clamp(gap*6, -.5, .8) : -1.35*pull;
+      ball.mode = 'carry'; ball.goal.copy(act.from).setY(FOOT_R).lerp(tmp, k); if (ball.goal.y < FOOT_R) ball.goal.y = FOOT_R; ball.firm = lerp(26, 90, ss(1.0, 1.12, u));
+      const bx = (ball.p.x - me.x)*c - (ball.p.z - me.z)*s, bz = (ball.p.x - me.x)*s + (ball.p.z - me.z)*c, W = lerp(.31, .180, shut); if (u > .54 && u < 1.72) want.paws = [-1, 1].map(q => world(bx + q*W, lerp(.05, ball.p.y + .01, open), bz - .03));
+      if (u > 2.00) { air.n = 7; air.dur = air.left = .60; air.hit = 9; ball.mode = 'air'; go('juggle'); } }
     else if (S === 'juggle') {                                           // nose to the sky; the head gives a little under the ball and pushes it up again
       want.sit = 1; want.eye = null; want.watch = ball.p; want.gaze = 0; air.hit += dt; const t = air.hit; want.neck = [.03, .03]; want.nod = -.60 + (t < .24 ? .13*Math.sin(t/.24*Math.PI) : 0) - (air.left < .14 ? .09*Math.sin((.14 - air.left)/.14*Math.PI) : 0); want.smile = 1; if (ball.mode !== 'air') { go('chase'); F.n = 0; } }
     else if (S === 'chase') {                                            // round to the far side, so that ball and goal are both straight ahead
