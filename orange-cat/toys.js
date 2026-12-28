@@ -13,7 +13,7 @@ const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 
 export const FOOT_R = .20, BALL_R = .072;
 export const RUG = { x: 0, z: -.06, w: 2.04, d: 1.36, h: .125 };          // the cushion
-export const POST = { x: .44, z: .06, top: 1.98, half: .47, base: .066, ball: .066, up: 1.56, ph: 1.12, R: y => .092 + .275*Math.pow(1 - Math.min(1, Math.max(0, y/1.98)), 3.8) };          // broad at the foot, sweeping in to a slim neck
+export const POST = { x: .885, z: .396, top: 1.98, half: .47, base: .066, ball: .066, up: 1.56, ph: 1.15, R: y => .092 + .275*Math.pow(1 - Math.min(1, Math.max(0, y/1.98)), 3.8) };          // broad at the foot, sweeping in to a slim neck
 export const GOAL = { w: 1.34, h: .84, top: .26, deep: .56, d: 1.16, gx: .966, gz: -.258 };
 
 export function makeToys(scene, furry, moves) {
@@ -99,8 +99,8 @@ export function makeToys(scene, furry, moves) {
   const zeds = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const c = cv.getContext('2d'); c.font = '700 84px ui-rounded, "SF Pro Rounded", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#4a2f20'; c.fillText('z', 48, 44); const t = new THREE.CanvasTexture(cv); return [0, 1, 2].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.visible = false; s.renderOrder = 5; scene.add(s); return s; }); })();
   function doze(at, amount, now) { zeds.forEach((s, i) => { s.visible = amount > .02; if (!s.visible) return; const k = (now*.28 + i/3) % 1; s.position.set(at.x + .10 + k*.20 + Math.sin(k*6 + i)*.025, at.y + .22 + k*.50, at.z); s.scale.setScalar(.06 + .10*k); s.material.opacity = ss(0, .18, k)*ss(1, .6, k)*amount*.8; }); }
 
-  function update(dt, name) {
-    rug.on = name === 'awake'; post.on = name === 'post'; goal.on = name === 'foot';
+  function update(dt, name, clear) {
+    rug.on = name === 'awake'; post.on = name === 'post' && (post.on || clear); goal.on = name === 'foot';
     for (const P of pops) { P.pop = P.on ? Math.min(1, P.pop + dt*2.6) : Math.max(0, P.pop - dt*4.5); P.g.visible = P.pop > 0; if (P.g.visible) { const k = P.pop - 1, s = P.on ? 1 + 2.2*k*k*k + 1.2*k*k : P.pop; P.g.scale.setScalar(Math.max(s, .001)); } }
     if (postG.visible) sway(dt); if (goalG.visible) billow(dt); if (name !== 'foot') bits.m.visible = false; flutter(dt);
   }
